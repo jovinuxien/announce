@@ -1,0 +1,38 @@
+{
+  "attributes": {
+    "brand": "Märke",
+    "condition": "Skick",
+    "dealer": "Handlare",
+    "first_registration": "Första registrering",
+    "fuel": "Bränsle",
+    "gearbox": "Växellåda",
+    "item_type": "Annonstyp",
+    "km": "Miltal",
+    "model": "Modell",
+    "model_year": "Årsmodell",
+    "seller_type": "Säljare"
+  },
+  "auctionEnds": "Auktionen slutar {{date}}",
+  "gone": {
+    "backToSearch": "Tillbaka till liknande annonser",
+    "reason": {
+      "ENDED": "Auktionen är avslutad.",
+      "REMOVED": "Säljaren har tagit bort den.",
+      "SOLD": "Den har sålts."
+    },
+    "text": "Annonsen hittades på {{domain}} och finns inte längre kvar där.",
+    "title": "Annonsen är inte längre tillgänglig hos källan"
+  },
+  "notFound": "Annonsen finns inte.",
+  "openAt": "Öppna på {{domain}}",
+  "snippet": "Ur annonsen",
+  "snippetNote": "Ett kort utdrag; hela annonsen finns på {{domain}}.",
+  "source": {
+    "category": "Kategori hos källan: {{category}}",
+    "lastSeen": "Senast sedd där {{date}}",
+    "published": "Publicerad {{date}}",
+    "site": "Hittad på {{domain}}",
+    "title": "Källa"
+  },
+  "stale": "Senast sedd hos källan {{date}}; den kan ha sålts sedan dess."
+}

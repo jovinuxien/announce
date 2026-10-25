@@ -55,6 +55,10 @@ announce:
     liveness:
       enabled: false       # ListingImportEndToEndTest runs the service directly against a fake LinkChecker
       delay: PT0S
+    reconcile:
+      enabled: false       # the end-to-end test calls the reconcile service itself
+    status:
+      enabled: false       # ... and the recheck export
 
 logging:
   level:

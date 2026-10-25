@@ -22,3 +22,20 @@ def new_item(source, **fields):
     item["saleType"] = "FIXED_PRICE"
     item.update(fields)
     return item
+
+
+# ---- status feed (schema listing-status/1): one line per rechecked item page, doc/crawled-listings.md section 4c ----
+STATUS_SCHEMA = "listing-status/1"
+
+STATUS_FIELDS = ("schema", "source", "externalId", "url", "status", "price", "currency", "endsAt", "checkedAt")
+
+STATUSES = ("AVAILABLE", "SOLD", "ENDED", "REMOVED")
+
+
+def new_status(source, **fields):
+    """A listing-status/1 line with every key present (None when unknown)."""
+    item = {k: None for k in STATUS_FIELDS}
+    item["schema"] = STATUS_SCHEMA
+    item["source"] = source
+    item.update(fields)
+    return item

@@ -24,7 +24,8 @@ public final class PublicPaths {
 
     /** Catalog reads, click-out, the search tier and the uploaded pictures. */
     public static final String[] PUBLIC_GET = {
-            "/api/announces/**", "/api/categories/**", "/api/brands/**", "/out/**", "/api/search", "/api/suggest", "/api/storage/fetch/**"};
+            "/api/announces/**", "/api/categories/**", "/api/brands/**", "/api/listings/**", "/out/**", "/api/search", "/api/suggest",
+            "/api/storage/fetch/**"};
 
     /** Provider-signed webhooks; the order module verifies the signature. */
     public static final String[] WEBHOOK_POST = {"/api/payments/webhook/**", "/api/shipping/webhook/**"};

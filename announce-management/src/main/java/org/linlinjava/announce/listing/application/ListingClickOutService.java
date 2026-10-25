@@ -20,11 +20,14 @@ public class ListingClickOutService {
         this.clock = clock;
     }
 
-    /** The ACTIVE listing, its click counted; {@link ListingNotFoundException} or {@link ListingGoneException} otherwise. */
+    /**
+     * The ACTIVE or STALE listing (the ad may well be live), its click counted; {@link ListingNotFoundException} for
+     * an unknown id, {@link ListingGoneException} once a verification set it GONE.
+     */
     public Mono<CrawledListing> clickOut(String id) {
         return listings.findById(id)
                 .switchIfEmpty(Mono.error(() -> new ListingNotFoundException(id)))
-                .flatMap(l -> l.isActive() ? listings.recordClick(id, LocalDateTime.now(clock)).defaultIfEmpty(l)
+                .flatMap(l -> l.isClickable() ? listings.recordClick(id, LocalDateTime.now(clock)).defaultIfEmpty(l)
                         : Mono.error(new ListingGoneException(id)));
     }
 }

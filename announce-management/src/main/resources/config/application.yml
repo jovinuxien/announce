@@ -146,7 +146,10 @@ announce:
     index: announce_index
   # Crawled listings (dba.dk, tradera.com): feed files polled from import.dir (Spring Integration), stale rows swept
   listing:
-    gone-after: P7D
+    # Not seen in a fresh feed for this long -> STALE (out of the index, still clickable); only a verification sets GONE
+    stale-after: P2D
+    # A feed item whose crawledAt is older never promotes a row or reaches the index (the list page is the proof of availability)
+    max-feed-age: P1D
     import:
       enabled: true
       dir: ${ANNOUNCE_LISTING_IMPORT_DIR:/home/bimeni/announce_crawled_data}
@@ -156,6 +159,17 @@ announce:
       cron: "0 30 * * * *"
     reindex:
       batch: 500
+    # Table <-> index repair: PENDING_* rows retried every 5 min, documents of hidden rows removed once a day
+    reconcile:
+      enabled: true
+      cron: "0 */5 * * * *"
+      daily-cron: "0 15 4 * * *"
+      batch: 200
+    # Recheck url lists for the status spiders (crawler/run.sh status): <import.dir>/recheck/<source>.urls
+    status:
+      enabled: true
+      cron: "0 0 */6 * * *"
+      batch: 200
     # Only these grades reach the index (ListingQuality: GOOD, WEAK, REJECT); REJECT rows stay in the table
     index-grades: GOOD,WEAK
     # Bounded HEAD check of url + image, oldest-checked ACTIVE rows first; 404/410 -> GONE, dead image -> WEAK

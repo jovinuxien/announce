@@ -7,7 +7,7 @@ Everything here is a pure function of the response so tests can run it over save
 import json
 import re
 
-from announce_crawler.items import new_item
+from announce_crawler.items import new_item, new_status
 from announce_crawler.parsing.text import amount, clean, digits, iso, relative_age, short_date
 
 SOURCE = "DBA"
@@ -192,3 +192,48 @@ def parse_detail(response, item, now=None):
         item["publishedAt"] = iso(short_date(rows["Opdateret"], now))
     item["attributes"] = attributes
     return item
+
+
+# ---- status recheck of one item page (listing-status/1) ----------------------------------------------------------
+# Survey 2026-10-25: a sold or withdrawn ad still answers 200 with a negative alert "Denne annonce er ikke længere
+# tilgængelig" / "Varen er blevet solgt eller taget af markedet af sælgeren" and a SOLGT badge above the title; the
+# JSON-LD offer keeps saying InStock, so it is not consulted for the status. A deleted ad answers 404. "Solgt af
+# <dealer>" is the dealer line of a live ad and is not a marker.
+SOLD_ALERT = ("ikke længere tilgængelig", "blevet solgt", "taget af markedet")
+
+
+def product_offer(response):
+    """price and currency of the JSON-LD Product offer, (None, None) when absent."""
+    for text in response.xpath('//script[@type="application/ld+json"]/text()').getall():
+        try:
+            data = json.loads(text)
+        except ValueError:
+            continue
+        if data.get("@type") == "Product":
+            offer = data.get("offers") or {}
+            if isinstance(offer, list):
+                offer = offer[0] if offer else {}
+            price = offer.get("price")
+            return (amount(str(price)) if price is not None else None), offer.get("priceCurrency")
+    return None, None
+
+
+def parse_status(response, now=None):
+    """The status line of one item page: REMOVED on 404/410, SOLD on the negative alert or the SOLGT badge, else
+    AVAILABLE with the JSON-LD price."""
+    m = ITEM_ID.search(response.url)
+    line = new_status(SOURCE, externalId=m.group(1) if m else None, url=response.url.split("?", 1)[0], currency="DKK")
+    if response.status in (404, 410):
+        line["status"] = "REMOVED"
+        return line
+    alerts = " ".join(response.xpath('//w-alert[@variant="negative"]//text()').getall()).lower()
+    badges = [clean(b) for b in response.xpath('//w-badge/text()').getall()]
+    if any(marker in alerts for marker in SOLD_ALERT) or any(b and b.upper() == "SOLGT" for b in badges):
+        line["status"] = "SOLD"
+    else:
+        line["status"] = "AVAILABLE"
+    price, currency = product_offer(response)
+    line["price"] = price
+    if currency:
+        line["currency"] = currency
+    return line

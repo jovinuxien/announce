@@ -1,0 +1,14 @@
+# Status recheck of the listings the service listed in recheck/<source>.urls (crawler/run.sh status).
+# The service writes the lists on announce.listing.status.cron (every 6 h at :00); this runs 30 minutes later.
+[Unit]
+Description=announce: recheck crawled listings at their source
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=ANNOUNCE_LISTING_IMPORT_DIR=%h/announce_crawled_data
+# ANNOUNCE_CRAWLER_DIR: the checkout whose crawler/ runs (default the main checkout); override it in ~/.config/announce-crawler.env
+Environment=ANNOUNCE_CRAWLER_DIR=%h/shopping_apps/announce_app/announce-reactive/crawler
+EnvironmentFile=-%h/.config/announce-crawler.env
+ExecStart=/bin/bash -c 'cd "$ANNOUNCE_CRAWLER_DIR" && exec ./run.sh status'
+Nice=10

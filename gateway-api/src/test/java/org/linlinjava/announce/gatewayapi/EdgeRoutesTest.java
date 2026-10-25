@@ -199,6 +199,12 @@ class EdgeRoutesTest {
     }
 
     @Test
+    void crawledListingReadIsPublic() throws Exception {
+        client.get().uri("/api/listings/dba-123").exchange().expectStatus().isOk();
+        assertEquals("/api/listings/dba-123", downstream().getPath());
+    }
+
+    @Test
     void searchAndSuggestAreRewrittenToTheOcsTenantApi() throws Exception {
         client.get().uri("/api/search?q=toyota&limit=12").exchange().expectStatus().isOk();
         RecordedRequest search = downstream();

@@ -1,0 +1,38 @@
+{
+  "attributes": {
+    "brand": "Mærke",
+    "condition": "Stand",
+    "dealer": "Forhandler",
+    "first_registration": "Første registrering",
+    "fuel": "Brændstof",
+    "gearbox": "Gearkasse",
+    "item_type": "Annoncetype",
+    "km": "Kilometertal",
+    "model": "Model",
+    "model_year": "Modelår",
+    "seller_type": "Sælger"
+  },
+  "auctionEnds": "Auktionen slutter {{date}}",
+  "gone": {
+    "backToSearch": "Tilbage til lignende annoncer",
+    "reason": {
+      "ENDED": "Auktionen er afsluttet.",
+      "REMOVED": "Sælgeren har fjernet den.",
+      "SOLD": "Den er blevet solgt."
+    },
+    "text": "Annoncen blev fundet på {{domain}} og findes ikke længere der.",
+    "title": "Denne annonce er ikke længere tilgængelig hos kilden"
+  },
+  "notFound": "Denne annonce findes ikke.",
+  "openAt": "Åbn på {{domain}}",
+  "snippet": "Fra annoncen",
+  "snippetNote": "Et kort uddrag; hele annoncen findes på {{domain}}.",
+  "source": {
+    "category": "Kategori hos kilden: {{category}}",
+    "lastSeen": "Sidst set der {{date}}",
+    "published": "Oprettet {{date}}",
+    "site": "Fundet på {{domain}}",
+    "title": "Kilde"
+  },
+  "stale": "Sidst set hos kilden {{date}}; den kan være solgt siden."
+}

@@ -8,6 +8,7 @@ import RequireAuth from './shared/auth/RequireAuth';
 const Home = lazy(() => import('./modules/home/Home'));
 const Search = lazy(() => import('./modules/search/Search'));
 const AnnounceDetail = lazy(() => import('./modules/announce/AnnounceDetail'));
+const ListingDetail = lazy(() => import('./modules/listing/ListingDetail'));
 const Login = lazy(() => import('./modules/auth/Login'));
 const Register = lazy(() => import('./modules/auth/Register'));
 const Profile = lazy(() => import('./modules/auth/Profile'));
@@ -33,6 +34,7 @@ export default function App() {
             <Route index element={<Home />} />
             <Route path="search" element={<Search />} />
             <Route path="announce/:id" element={<AnnounceDetail />} />
+            <Route path="listing/:id" element={<ListingDetail />} />
             <Route path="login" element={<Login />} />
             <Route path="register" element={<Register />} />
             <Route element={<RequireAuth />}>

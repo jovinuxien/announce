@@ -85,6 +85,16 @@ say "MySQL $DB_NAME on localhost:3306"
 mysql -h127.0.0.1 -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -e 'select 1' >/dev/null 2>&1 \
   || die "cannot reach MySQL database $DB_NAME as $DB_USER (see db-reactive/sql/build_announce_reactive_db.sh)"
 
+# Crawled listings: a feed older than announce.listing.max-feed-age (1 day) is imported STALE and never reaches the
+# search page, so say so when the newest crawl in done/ is older than that (crawler/run.sh, or the systemd timers).
+FEED_DIR="${ANNOUNCE_LISTING_IMPORT_DIR:-$HOME/announce_crawled_data}"
+newest_feed=$(ls -t "$FEED_DIR"/done/dba_[0-9]*.jsonl "$FEED_DIR"/done/tradera_[0-9]*.jsonl "$FEED_DIR"/dba_[0-9]*.jsonl "$FEED_DIR"/tradera_[0-9]*.jsonl 2>/dev/null | head -1 || true)
+if [ -z "$newest_feed" ]; then
+  echo "    warning: no crawl feed under $FEED_DIR yet; run crawler/run.sh so the search page shows crawled listings"
+elif [ -n "$(find "$newest_feed" -mmin +1440 2>/dev/null)" ]; then
+  echo "    warning: newest crawl feed $(basename "$newest_feed") is older than max-feed-age (1 day); run crawler/run.sh (or enable crawler/systemd/announce-crawler.timer)"
+fi
+
 if [ "$INFRA" = 1 ]; then
   say "docker/cqrs containers"
   running="$(docker ps --format '{{.Names}}')"

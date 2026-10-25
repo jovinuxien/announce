@@ -2,9 +2,10 @@
 image, price, attribute spans, 'Inkom … sedan' or, for auctions, 'Sluttid 23 okt 17:59'); the item page embeds the
 React server payload where `itemDetails` holds startDate, endDate and itemType as escaped JSON.
 """
+import json
 import re
 
-from announce_crawler.items import new_item
+from announce_crawler.items import new_item, new_status
 from announce_crawler.parsing.text import amount, clean, digits, iso, relative_age, short_date
 
 SOURCE = "TRADERA"
@@ -46,7 +47,8 @@ def parse_card(card, now=None):
     else:
         image = card.xpath('.//img/@src').get()
     attributes = {"item_type": item_type} if item_type else {}
-    parts = [clean(t) for t in card.xpath('.//*[contains(@class, "__attribute")]/text()').getall()]
+    # the attribute spans: class "...__VOdMwW__attribute" until 2026-10-17, "VOdMwW_attribute" since 2026-10-25 (the divider spans end in "_divider")
+    parts = [clean(t) for t in card.xpath('.//*[contains(@class, "_attribute") and not(contains(@class, "_divider"))]/text()').getall()]
     parts = [p for p in parts if p]
     for p in parts:
         low = p.lower()
@@ -104,3 +106,54 @@ def parse_detail(response, item):
         item["attributes"] = {**(item.get("attributes") or {}), "item_type": found["type"].group(1)}
         item["saleType"] = sale_type(found["type"].group(1))
     return item
+
+
+# ---- status recheck of one item page (listing-status/1) ----------------------------------------------------------
+# Survey 2026-10-25: an ended auction answers 200 with the ending-time paragraph reading "Avslutad 23 okt 20:42" and
+# the JSON-LD offer saying OutOfStock; a live ad says InStock. An unknown item id answers 302 to the category page,
+# so a final url off /item/ is REMOVED. The item page no longer embeds the escaped startDate/endDate payload, so the
+# auction end comes from the ending-time text (null when absent).
+ITEM_URL = re.compile(r"https://www\.tradera\.com/item/(\d+)/(\d+)")
+
+
+def product_offer(response):
+    for text in response.xpath('//script[@type="application/ld+json"]/text()').getall():
+        try:
+            data = json.loads(text)
+        except ValueError:
+            continue
+        if data.get("@type") == "Product":
+            offer = data.get("offers") or {}
+            if isinstance(offer, list):
+                offer = offer[0] if offer else {}
+            price = offer.get("price")
+            return (amount(str(price)) if price is not None else None), offer.get("priceCurrency"), (offer.get("availability") or "")
+    return None, None, ""
+
+
+def parse_status(response, now=None, requested_url=None):
+    """The status line of one item page: REMOVED when the final url is not an item page (the site redirects an unknown
+    id to its category) or on 404/410, ENDED on "Avslutad" / OutOfStock for an auction, SOLD on OutOfStock without it,
+    else AVAILABLE; price from the JSON-LD offer, auction end from the ending-time text."""
+    url = requested_url or response.url
+    m = ITEM_URL.match(url) or ITEM_URL.match(response.url)
+    line = new_status(SOURCE, externalId=m.group(2) if m else None, url=url.split("?", 1)[0], currency="SEK")
+    if response.status in (404, 410) or not ITEM_URL.match(response.url):
+        line["status"] = "REMOVED"
+        return line
+    price, currency, availability = product_offer(response)
+    ending = clean(" ".join(response.xpath('//p[contains(@class, "endingTime")]//text()').getall()))
+    ended = bool(ending) and ending.lower().startswith("avslutad")
+    if ended:
+        line["status"] = "ENDED"
+        line["endsAt"] = iso(short_date(ending.split(None, 1)[-1], now))
+    elif "outofstock" in availability.lower():
+        line["status"] = "SOLD"
+    else:
+        line["status"] = "AVAILABLE"
+        if ending:
+            line["endsAt"] = iso(short_date(ending, now, future=True))
+    line["price"] = price
+    if currency:
+        line["currency"] = currency
+    return line

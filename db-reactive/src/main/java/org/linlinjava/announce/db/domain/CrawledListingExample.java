@@ -3165,6 +3165,386 @@ public class CrawledListingExample {
             return (Criteria) this;
         }
 
+        public Criteria andIndexStateIsNull() {
+            addCriterion("index_state is null");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateIsNotNull() {
+            addCriterion("index_state is not null");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateEqualTo(String value) {
+            addCriterion("index_state =", value, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("index_state = ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateNotEqualTo(String value) {
+            addCriterion("index_state <>", value, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateNotEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("index_state <> ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateGreaterThan(String value) {
+            addCriterion("index_state >", value, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateGreaterThanColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("index_state > ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateGreaterThanOrEqualTo(String value) {
+            addCriterion("index_state >=", value, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateGreaterThanOrEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("index_state >= ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateLessThan(String value) {
+            addCriterion("index_state <", value, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateLessThanColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("index_state < ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateLessThanOrEqualTo(String value) {
+            addCriterion("index_state <=", value, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateLessThanOrEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("index_state <= ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateLike(String value) {
+            addCriterion("index_state like", value, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateNotLike(String value) {
+            addCriterion("index_state not like", value, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateIn(List<String> values) {
+            addCriterion("index_state in", values, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateNotIn(List<String> values) {
+            addCriterion("index_state not in", values, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateBetween(String value1, String value2) {
+            addCriterion("index_state between", value1, value2, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexStateNotBetween(String value1, String value2) {
+            addCriterion("index_state not between", value1, value2, "indexState");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtIsNull() {
+            addCriterion("indexed_at is null");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtIsNotNull() {
+            addCriterion("indexed_at is not null");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtEqualTo(LocalDateTime value) {
+            addCriterion("indexed_at =", value, "indexedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("indexed_at = ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtNotEqualTo(LocalDateTime value) {
+            addCriterion("indexed_at <>", value, "indexedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtNotEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("indexed_at <> ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtGreaterThan(LocalDateTime value) {
+            addCriterion("indexed_at >", value, "indexedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtGreaterThanColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("indexed_at > ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtGreaterThanOrEqualTo(LocalDateTime value) {
+            addCriterion("indexed_at >=", value, "indexedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtGreaterThanOrEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("indexed_at >= ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtLessThan(LocalDateTime value) {
+            addCriterion("indexed_at <", value, "indexedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtLessThanColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("indexed_at < ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtLessThanOrEqualTo(LocalDateTime value) {
+            addCriterion("indexed_at <=", value, "indexedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtLessThanOrEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("indexed_at <= ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtIn(List<LocalDateTime> values) {
+            addCriterion("indexed_at in", values, "indexedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtNotIn(List<LocalDateTime> values) {
+            addCriterion("indexed_at not in", values, "indexedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtBetween(LocalDateTime value1, LocalDateTime value2) {
+            addCriterion("indexed_at between", value1, value2, "indexedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andIndexedAtNotBetween(LocalDateTime value1, LocalDateTime value2) {
+            addCriterion("indexed_at not between", value1, value2, "indexedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusIsNull() {
+            addCriterion("source_status is null");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusIsNotNull() {
+            addCriterion("source_status is not null");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusEqualTo(String value) {
+            addCriterion("source_status =", value, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_status = ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusNotEqualTo(String value) {
+            addCriterion("source_status <>", value, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusNotEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_status <> ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusGreaterThan(String value) {
+            addCriterion("source_status >", value, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusGreaterThanColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_status > ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusGreaterThanOrEqualTo(String value) {
+            addCriterion("source_status >=", value, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusGreaterThanOrEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_status >= ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusLessThan(String value) {
+            addCriterion("source_status <", value, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusLessThanColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_status < ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusLessThanOrEqualTo(String value) {
+            addCriterion("source_status <=", value, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusLessThanOrEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_status <= ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusLike(String value) {
+            addCriterion("source_status like", value, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusNotLike(String value) {
+            addCriterion("source_status not like", value, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusIn(List<String> values) {
+            addCriterion("source_status in", values, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusNotIn(List<String> values) {
+            addCriterion("source_status not in", values, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusBetween(String value1, String value2) {
+            addCriterion("source_status between", value1, value2, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceStatusNotBetween(String value1, String value2) {
+            addCriterion("source_status not between", value1, value2, "sourceStatus");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtIsNull() {
+            addCriterion("source_checked_at is null");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtIsNotNull() {
+            addCriterion("source_checked_at is not null");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtEqualTo(LocalDateTime value) {
+            addCriterion("source_checked_at =", value, "sourceCheckedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_checked_at = ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtNotEqualTo(LocalDateTime value) {
+            addCriterion("source_checked_at <>", value, "sourceCheckedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtNotEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_checked_at <> ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtGreaterThan(LocalDateTime value) {
+            addCriterion("source_checked_at >", value, "sourceCheckedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtGreaterThanColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_checked_at > ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtGreaterThanOrEqualTo(LocalDateTime value) {
+            addCriterion("source_checked_at >=", value, "sourceCheckedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtGreaterThanOrEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_checked_at >= ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtLessThan(LocalDateTime value) {
+            addCriterion("source_checked_at <", value, "sourceCheckedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtLessThanColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_checked_at < ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtLessThanOrEqualTo(LocalDateTime value) {
+            addCriterion("source_checked_at <=", value, "sourceCheckedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtLessThanOrEqualToColumn(CrawledListing.Column column) {
+            addCriterion(new StringBuilder("source_checked_at <= ").append(column.getEscapedColumnName()).toString());
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtIn(List<LocalDateTime> values) {
+            addCriterion("source_checked_at in", values, "sourceCheckedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtNotIn(List<LocalDateTime> values) {
+            addCriterion("source_checked_at not in", values, "sourceCheckedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtBetween(LocalDateTime value1, LocalDateTime value2) {
+            addCriterion("source_checked_at between", value1, value2, "sourceCheckedAt");
+            return (Criteria) this;
+        }
+
+        public Criteria andSourceCheckedAtNotBetween(LocalDateTime value1, LocalDateTime value2) {
+            addCriterion("source_checked_at not between", value1, value2, "sourceCheckedAt");
+            return (Criteria) this;
+        }
+
         public Criteria andAddTimeIsNull() {
             addCriterion("add_time is null");
             return (Criteria) this;

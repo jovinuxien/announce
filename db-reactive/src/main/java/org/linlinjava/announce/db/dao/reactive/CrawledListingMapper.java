@@ -7,6 +7,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -44,9 +45,8 @@ public interface CrawledListingMapper {
                                               @Param("limit") int limit,
                                               @Param("selective") CrawledListing.Column... selective);
 
-    /** Inserts the row or overwrites every content column of the existing one; first_seen_at, click_count and the
-     *  liveness columns are kept (image_ok is reset when the image url changed). */
-    Mono<Integer> upsert(CrawledListing record);
+    // hand-written: importer, liveness, index bookkeeping and status-feed statements (CrawledListingMapper.xml)
+        Mono<Integer> upsert(CrawledListing record);
 
     /** Records that the listing was seen again without changes: last_seen_at (and update_time) only. */
     Mono<Integer> touchSeen(@Param("id") String id, @Param("seenAt") LocalDateTime seenAt);
@@ -73,4 +73,18 @@ public interface CrawledListingMapper {
 
     /** Rows of {@code source, status, quality_grade, total, missing_image, dead_link, checked} for the inventory. */
     Flux<Map<String, Object>> selectInventoryCounts();
+
+    Mono<Integer> markIndexState(@Param("id") String id, @Param("state") String state, @Param("updateTime") LocalDateTime updateTime);
+
+    Mono<Integer> markIndexed(@Param("id") String id, @Param("indexedAt") LocalDateTime indexedAt);
+
+    Flux<CrawledListing> selectByIndexState(@Param("state") String state, @Param("limit") int limit);
+
+    Flux<CrawledListing> selectHiddenWithDocument(@Param("grades") List<String> grades, @Param("states") List<String> states,
+                                                  @Param("afterId") String afterId, @Param("limit") int limit);
+
+    Flux<CrawledListing> selectForStatusCheck(@Param("source") String source, @Param("limit") int limit);
+
+    Mono<Integer> updateSourceStatus(@Param("id") String id, @Param("sourceStatus") String sourceStatus,
+                                     @Param("checkedAt") LocalDateTime checkedAt);
 }

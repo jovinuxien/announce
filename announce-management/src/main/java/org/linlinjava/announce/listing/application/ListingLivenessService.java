@@ -5,12 +5,11 @@ import org.linlinjava.announce.listing.domain.CrawledListingRepository;
 import org.linlinjava.announce.listing.domain.LinkChecker;
 import org.linlinjava.announce.listing.domain.LinkStatus;
 import org.linlinjava.announce.listing.domain.ListingStatus;
-import org.linlinjava.announce.search.SearchIndexer;
+import org.linlinjava.announce.listing.domain.SourceStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.net.URI;
@@ -21,12 +20,14 @@ import java.util.Comparator;
 import java.util.Objects;
 
 /**
- * Bounded liveness check of the crawled listings: the {@code announce.listing.liveness.batch} ACTIVE rows checked
- * longest ago (never-checked first) are probed one at a time, sorted by host so one site is hit at a time, with
- * {@code announce.listing.liveness.delay} between probes. 404/410 on the source url sets the row GONE at once and
- * removes its document; a dead image downgrades the grade (and reindexes, or removes the document when the grade
- * no longer passes); an image that answers again restores it. Other statuses and unreachable hosts only stamp
- * {@code url_checked_at}, so a blocked or flaky site never empties the index.
+ * Bounded liveness check of the crawled listings: the {@code announce.listing.liveness.batch} ACTIVE and STALE rows
+ * checked longest ago (never-checked first) are probed one at a time, sorted by host so one site is hit at a time,
+ * with {@code announce.listing.liveness.delay} between probes. 404/410 on the source url is a verified removal: the
+ * row is GONE at once ({@code source_status} REMOVED) and its document leaves the index. A 200 proves nothing (both
+ * sites answer 200 for a sold or ended ad) and only stamps {@code url_ok}. A dead image downgrades the grade (and
+ * reindexes, or removes the document when the grade no longer passes); an image that answers again restores it.
+ * Other statuses and unreachable hosts only stamp {@code url_checked_at}, so a blocked or flaky site never empties
+ * the index.
  */
 @Service
 public class ListingLivenessService {
@@ -35,19 +36,17 @@ public class ListingLivenessService {
 
     private final CrawledListingRepository listings;
     private final LinkChecker links;
-    private final SearchIndexer indexer;
-    private final IndexGating gating;
+    private final ListingIndexWriter index;
     private final int batch;
     private final Duration delay;
     private final Clock clock;
 
-    public ListingLivenessService(CrawledListingRepository listings, LinkChecker links, SearchIndexer indexer, IndexGating gating,
+    public ListingLivenessService(CrawledListingRepository listings, LinkChecker links, ListingIndexWriter index,
                                   @Value("${announce.listing.liveness.batch:100}") int batch,
                                   @Value("${announce.listing.liveness.delay:PT1S}") Duration delay, Clock clock) {
         this.listings = listings;
         this.links = links;
-        this.indexer = indexer;
-        this.gating = gating;
+        this.index = index;
         this.batch = batch;
         this.delay = delay;
         this.clock = clock;
@@ -71,7 +70,8 @@ public class ListingLivenessService {
             if (url == LinkStatus.GONE) {
                 return listings.updateStatus(l.id(), ListingStatus.GONE, now)
                         .then(listings.updateLiveness(l.id(), now, false, l.imageOk()))
-                        .then(indexer.remove(l.id()))
+                        .then(listings.updateSourceStatus(l.id(), SourceStatus.REMOVED, now))
+                        .then(index.remove(l.gone()))
                         .thenReturn(new LivenessReport(1, 1, 0, 0, 0));
             }
             Boolean urlOk = url == LinkStatus.OK ? Boolean.TRUE : l.urlOk();
@@ -90,23 +90,15 @@ public class ListingLivenessService {
                 if (!gradeChanged) {
                     return record.thenReturn(new LivenessReport(1, 0, 0, 0, 0));
                 }
-                Mono<Void> update = record.then(listings.updateQuality(l.id(), checked.quality(), now)).then(reindex(checked));
+                Mono<IndexOutcome> update = record.then(listings.updateQuality(l.id(), checked.quality(), now)).then(index.apply(checked));
                 long dead = verdictChanged && Boolean.FALSE.equals(imageOk) ? 1 : 0;
                 long back = verdictChanged && Boolean.TRUE.equals(imageOk) && Boolean.FALSE.equals(l.imageOk()) ? 1 : 0;
-                return update.thenReturn(new LivenessReport(1, 0, dead, back, 1));
+                return update.map(outcome -> new LivenessReport(1, 0, dead, back, outcome.isIndexed() ? 1 : 0));
             });
         }).onErrorResume(e -> {
             log.warn("liveness check of {} failed: {}", l.id(), e.toString());
             return Mono.just(new LivenessReport(1, 0, 0, 0, 0));
         });
-    }
-
-    private Mono<Void> reindex(CrawledListing l) {
-        if (gating.indexable(l)) {
-            ListingDocument d = ListingDocument.of(l);
-            return indexer.index(d.id(), d.data());
-        }
-        return indexer.remove(l.id());
     }
 
     private static String host(String url) {

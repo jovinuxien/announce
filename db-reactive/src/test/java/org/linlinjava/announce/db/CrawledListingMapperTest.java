@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -193,6 +195,74 @@ class CrawledListingMapperTest {
         StepVerifier.create(listings.selectStaleIds(NOW.minusDays(7), 100).filter(id -> id.startsWith(PREFIX)))
                 .verifyComplete();
         StepVerifier.create(listings.selectByPrimaryKey(stale).map(CrawledListing::getStatus)).expectNext("GONE").verifyComplete();
+    }
+
+    @Test
+    void indexStateAndStatusFeedColumns() {
+        String active = PREFIX + "ix-active-" + System.nanoTime();
+        String stale = PREFIX + "ix-stale-" + System.nanoTime();
+        String gone = PREFIX + "ix-gone-" + System.nanoTime();
+        String reject = PREFIX + "ix-reject-" + System.nanoTime();
+        StepVerifier.create(listings.upsert(listing(active, "h".repeat(64)))).expectNext(1).verifyComplete();
+        CrawledListing staleRow = listing(stale, "i".repeat(64));
+        staleRow.setStatus("STALE");
+        StepVerifier.create(listings.upsert(staleRow)).expectNext(1).verifyComplete();
+        CrawledListing goneRow = listing(gone, "j".repeat(64));
+        goneRow.setStatus("GONE");
+        StepVerifier.create(listings.upsert(goneRow)).expectNext(1).verifyComplete();
+        CrawledListing rejectRow = listing(reject, "k".repeat(64));
+        rejectRow.setQualityGrade("REJECT");
+        StepVerifier.create(listings.upsert(rejectRow)).expectNext(1).verifyComplete();
+
+        // a fresh row holds NONE; the writer moves it through PENDING_INDEX to INDEXED
+        StepVerifier.create(listings.selectByPrimaryKey(active).map(CrawledListing::getIndexState)).expectNext("NONE").verifyComplete();
+        StepVerifier.create(listings.markIndexState(active, "PENDING_INDEX", NOW)).expectNext(1).verifyComplete();
+        StepVerifier.create(listings.selectByIndexState("PENDING_INDEX", 1000).map(CrawledListing::getId).filter(x -> x.equals(active)))
+                .expectNext(active).verifyComplete();
+        StepVerifier.create(listings.markIndexed(active, NOW)).expectNext(1).verifyComplete();
+        // the upsert of a later feed does not touch the bookkeeping columns
+        StepVerifier.create(listings.upsert(listing(active, "l".repeat(64)))).expectNext(2).verifyComplete();
+        StepVerifier.create(listings.selectByPrimaryKey(active))
+                .assertNext(found -> {
+                    assertEquals("INDEXED", found.getIndexState());
+                    assertEquals(NOW, found.getIndexedAt());
+                })
+                .verifyComplete();
+
+        // rows that may not be shown but still hold a document: STALE + INDEXED and ACTIVE + REJECT + INDEXED, not the ACTIVE GOOD one
+        StepVerifier.create(listings.markIndexed(stale, NOW)).expectNext(1).verifyComplete();
+        StepVerifier.create(listings.markIndexed(reject, NOW)).expectNext(1).verifyComplete();
+        StepVerifier.create(listings.markIndexState(gone, "PENDING_REMOVE", NOW)).expectNext(1).verifyComplete();
+        List<String> hidden = listings.selectHiddenWithDocument(List.of("GOOD", "WEAK"), List.of("INDEXED"), "", 1000)
+                .map(CrawledListing::getId).filter(x -> x.startsWith(PREFIX + "ix-")).collectList().block();
+        assertEquals(List.of(reject, stale).stream().sorted().toList(), hidden);
+        List<String> hiddenAny = listings.selectHiddenWithDocument(List.of("GOOD", "WEAK"), List.of("INDEXED", "PENDING_INDEX", "PENDING_REMOVE"), "", 1000)
+                .map(CrawledListing::getId).filter(x -> x.startsWith(PREFIX + "ix-")).collectList().block();
+        assertTrue(hiddenAny.contains(gone));
+        assertFalse(hiddenAny.contains(active));
+
+        // the status feed export: ACTIVE and STALE rows of the source, STALE first, GONE never
+        List<String> toCheck = listings.selectForStatusCheck("DBA", 100000)
+                .map(CrawledListing::getId).filter(x -> x.startsWith(PREFIX + "ix-")).collectList().block();
+        assertEquals(List.of(stale, active, reject).stream().sorted().toList(), toCheck.stream().sorted().toList());
+        assertEquals(stale, toCheck.get(0), "STALE rows come first");
+        StepVerifier.create(listings.updateSourceStatus(active, "AVAILABLE", NOW)).expectNext(1).verifyComplete();
+        StepVerifier.create(listings.selectByPrimaryKey(active))
+                .assertNext(found -> {
+                    assertEquals("AVAILABLE", found.getSourceStatus());
+                    assertEquals(NOW, found.getSourceCheckedAt());
+                })
+                .verifyComplete();
+        List<String> checkedLast = listings.selectForStatusCheck("DBA", 100000)
+                .map(CrawledListing::getId).filter(x -> x.startsWith(PREFIX + "ix-")).collectList().block();
+        assertEquals(active, checkedLast.get(checkedLast.size() - 1), "a checked row goes after the never-checked ones");
+
+        Map<String, Object> row = listings.selectInventoryCounts().collectList().block().stream()
+                .filter(c -> "DBA".equals(c.get("source")) && "ACTIVE".equals(c.get("status")) && "GOOD".equals(c.get("quality_grade"))
+                        && "INDEXED".equals(c.get("index_state")) && "AVAILABLE".equals(c.get("source_status")))
+                .findFirst().orElseThrow();
+        assertTrue(((Number) row.get("total")).longValue() >= 1);
+        assertNotNull(row.get("last_source_check"));
     }
 
     @Test

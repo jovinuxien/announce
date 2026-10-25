@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * {@link SearchIndexer} for {@code announce.search.mode=noop}: nothing leaves the process, every call is remembered
@@ -24,15 +25,27 @@ public class RecordingSearchIndexer implements SearchIndexer {
 
     private final List<Indexed> indexed = new CopyOnWriteArrayList<>();
     private final List<String> removed = new CopyOnWriteArrayList<>();
+    private final AtomicInteger failures = new AtomicInteger();
 
     @Override
     public Mono<Void> index(String id, Map<String, Object> data) {
-        return Mono.fromRunnable(() -> indexed.add(new Indexed(id, Collections.unmodifiableMap(new LinkedHashMap<>(data)))));
+        return failing().then(Mono.fromRunnable(() -> indexed.add(new Indexed(id, Collections.unmodifiableMap(new LinkedHashMap<>(data))))));
     }
 
     @Override
     public Mono<Void> remove(String id) {
-        return Mono.fromRunnable(() -> removed.add(id));
+        return failing().then(Mono.fromRunnable(() -> removed.add(id)));
+    }
+
+    /** Makes the next {@code n} calls (index or remove) fail, as a cold or unreachable indexer would; a test of the bookkeeping. */
+    public void failNext(int n) {
+        failures.set(n);
+    }
+
+    private Mono<Void> failing() {
+        return Mono.defer(() -> failures.getAndUpdate(n -> n > 0 ? n - 1 : 0) > 0
+                ? Mono.error(new IllegalStateException("search indexer unavailable (RecordingSearchIndexer.failNext)"))
+                : Mono.empty());
     }
 
     /** Every document put, in call order (the same id may appear several times). */
@@ -52,5 +65,6 @@ public class RecordingSearchIndexer implements SearchIndexer {
     public void clear() {
         indexed.clear();
         removed.clear();
+        failures.set(0);
     }
 }

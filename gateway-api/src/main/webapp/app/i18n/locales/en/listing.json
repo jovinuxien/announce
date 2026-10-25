@@ -1,0 +1,38 @@
+{
+  "attributes": {
+    "brand": "Brand",
+    "condition": "Condition",
+    "dealer": "Dealer",
+    "first_registration": "First registration",
+    "fuel": "Fuel",
+    "gearbox": "Gearbox",
+    "item_type": "Listing type",
+    "km": "Mileage",
+    "model": "Model",
+    "model_year": "Model year",
+    "seller_type": "Seller"
+  },
+  "auctionEnds": "Auction ends {{date}}",
+  "gone": {
+    "backToSearch": "Back to similar ads",
+    "reason": {
+      "ENDED": "The auction has ended.",
+      "REMOVED": "The seller has removed it.",
+      "SOLD": "It has been sold."
+    },
+    "text": "The ad was found on {{domain}} and is no longer there.",
+    "title": "This ad is no longer available at its source"
+  },
+  "notFound": "This listing does not exist.",
+  "openAt": "Open at {{domain}}",
+  "snippet": "From the ad",
+  "snippetNote": "A short excerpt; the full ad is on {{domain}}.",
+  "source": {
+    "category": "Category at the source: {{category}}",
+    "lastSeen": "Last seen there {{date}}",
+    "published": "Published {{date}}",
+    "site": "Found on {{domain}}",
+    "title": "Source"
+  },
+  "stale": "Last seen at the source {{date}}; it may have been sold since."
+}

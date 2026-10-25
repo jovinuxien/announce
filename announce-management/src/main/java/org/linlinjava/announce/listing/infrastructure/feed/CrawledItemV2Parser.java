@@ -14,7 +14,7 @@ import java.util.Map;
 /**
  * The importer's own feed shape, {@code "schema": "crawled-item/2"}: one flat JSON object per line with the fields of
  * {@link CrawledItem} ({@code externalId, url, title, brief, imageUrl, price, currency, saleType, endsAt,
- * sourceCategory, attributes{}, addressRaw, publishedAt}) plus {@code crawledAt} and an optional {@code source} and
+ * sourceCategory, attributes{}, addressRaw, publishedAt, crawledAt}) plus an optional {@code source} and
  * {@code kind}. The spiders in {@code crawler/} emit it for every source; the per-source parsers delegate here when a
  * line carries the schema marker, so a legacy file and a v2 file import through the same path.
  */
@@ -51,7 +51,8 @@ public final class CrawledItemV2Parser {
                 FeedFields.text(n, "title"), FeedFields.text(n, "brief"), FeedFields.text(n, "imageUrl"),
                 FeedFields.amount(FeedFields.text(n, "price")), currency == null ? source.currency() : currency.toUpperCase(Locale.ROOT),
                 sale, FeedFields.dateTime(FeedFields.text(n, "endsAt")), FeedFields.text(n, "sourceCategory"),
-                attributes(n.get("attributes")), FeedFields.text(n, "addressRaw"), FeedFields.dateTime(FeedFields.text(n, "publishedAt")));
+                attributes(n.get("attributes")), FeedFields.text(n, "addressRaw"), FeedFields.dateTime(FeedFields.text(n, "publishedAt")),
+                FeedFields.dateTime(FeedFields.text(n, "crawledAt")));
     }
 
     private static Map<String, String> attributes(JsonNode a) {

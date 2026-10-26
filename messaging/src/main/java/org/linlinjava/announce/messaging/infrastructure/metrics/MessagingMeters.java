@@ -28,7 +28,8 @@ import java.time.Duration;
  *   <li>{@link #PROJECTION_DELAY}: event written in EventSourcingDB to handled by the group on this node
  *       (the lag of the group, one sample per event);</li>
  *   <li>{@link #PROJECTION_HANDLER}: the handler's own duration, per group and outcome;</li>
- *   <li>{@link #SESSIONS}, {@link #SESSION_CONVERSATIONS}, {@link #STAFF_SESSIONS}: open sockets on this node;</li>
+ *   <li>{@link #SESSIONS}, {@link #SESSION_CONVERSATIONS}, {@link #STAFF_SESSIONS}, {@link #USER_SESSIONS}: open
+ *       sockets on this node (per conversation, staff dashboards, per-user channels);</li>
  *   <li>{@link #SINK_BUFFERED}, {@link #SINK_BUFFERED_MAX}, {@link #SINK_DROPPED}: frames waiting in the
  *       per-socket outbound buffers, and frames a buffer refused.</li>
  * </ul>
@@ -47,6 +48,7 @@ public final class MessagingMeters {
     public static final String SESSIONS = "messaging.sessions";
     public static final String SESSION_CONVERSATIONS = "messaging.sessions.conversations";
     public static final String STAFF_SESSIONS = "messaging.staff_sessions";
+    public static final String USER_SESSIONS = "messaging.user_sessions";
     public static final String SINK_BUFFERED = "messaging.sink.buffered";
     public static final String SINK_BUFFERED_MAX = "messaging.sink.buffered.max";
     public static final String SINK_DROPPED = "messaging.sink.dropped";

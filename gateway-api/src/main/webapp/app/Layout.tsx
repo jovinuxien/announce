@@ -1,4 +1,5 @@
-import { Container, Nav, Navbar, NavDropdown } from 'react-bootstrap';
+import { useEffect } from 'react';
+import { Badge, Container, Nav, Navbar, NavDropdown } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { features } from './config/features';
@@ -8,6 +9,12 @@ import ErrorBoundary from './shared/components/ErrorBoundary';
 import LanguageSwitcher from './shared/components/LanguageSwitcher';
 import SuggestBox from './shared/components/SuggestBox';
 import { KINDS } from './shared/model/announce';
+import { cleared, selectUnreadConversations } from './shared/notifications/notificationsSlice';
+import ToastContainer from './shared/notifications/ToastContainer';
+import { useMeSocket } from './shared/notifications/useMeSocket';
+
+/** The document title; the unread count is prefixed to it, never read back from document.title (that would compound). */
+export const BASE_TITLE = 'Announce';
 
 export default function Layout() {
   const { t } = useTranslation();
@@ -16,6 +23,14 @@ export default function Layout() {
   const location = useLocation();
   const { status, user } = useAppSelector(s => s.auth);
   const q = new URLSearchParams(location.search).get('q') ?? '';
+  // the per-user notification channel: one per signed-in session (the hook itself waits for the sign-in)
+  useMeSocket();
+  const unread = useAppSelector(selectUnreadConversations);
+  const showUnread = status === 'authenticated' && features.chat && unread > 0;
+
+  useEffect(() => {
+    document.title = showUnread ? `(${unread}) ${BASE_TITLE}` : BASE_TITLE;
+  }, [showUnread, unread]);
 
   return (
     <div className="d-flex flex-column min-vh-100">
@@ -33,6 +48,14 @@ export default function Layout() {
                   <i className="bi bi-plus-circle me-1" />
                   {t('header.post')}
                 </Nav.Link>
+                {showUnread && (
+                  <Nav.Link as={NavLink} to="/messages" aria-label={t('header.unread', { count: unread })} className="position-relative">
+                    <i className="bi bi-chat-dots" />
+                    <Badge bg="danger" pill className="ms-1" data-testid="unread-badge">
+                      {unread}
+                    </Badge>
+                  </Nav.Link>
+                )}
                 {status === 'authenticated' ? (
                   <NavDropdown
                     title={
@@ -54,13 +77,27 @@ export default function Layout() {
                     {features.chat && (
                       <NavDropdown.Item as={Link} to="/messages">
                         {t('header.messages')}
+                        {showUnread && (
+                          <Badge bg="primary" pill className="ms-2">
+                            {unread}
+                          </Badge>
+                        )}
                       </NavDropdown.Item>
                     )}
                     <NavDropdown.Item as={Link} to="/me">
                       {t('header.profile')}
                     </NavDropdown.Item>
                     <NavDropdown.Divider />
-                    <NavDropdown.Item onClick={() => dispatch(logout()).then(() => navigate('/'))}>{t('header.logout')}</NavDropdown.Item>
+                    <NavDropdown.Item
+                      onClick={() =>
+                        dispatch(logout()).then(() => {
+                          dispatch(cleared());
+                          navigate('/');
+                        })
+                      }
+                    >
+                      {t('header.logout')}
+                    </NavDropdown.Item>
                   </NavDropdown>
                 ) : (
                   <>
@@ -94,6 +131,7 @@ export default function Layout() {
           </ErrorBoundary>
         </Container>
       </main>
+      {features.chat && status === 'authenticated' && <ToastContainer />}
       <footer className="an-footer py-3 bg-white">
         <Container fluid="xl" className="d-flex flex-wrap justify-content-between gap-2">
           <span>{t('footer.about')}</span>

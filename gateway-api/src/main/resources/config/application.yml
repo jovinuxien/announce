@@ -70,7 +70,7 @@ spring:
             - id: messaging-ws
               uri: ${announce.routes.messaging-ws:lb:ws://messaging}
               predicates:
-                - Path=/ws/conversations/**
+                - Path=/ws/conversations/**,/ws/me
               metadata:
                 serviceToken: true
   # announce_reactive_db through reactive-mybatis-support (announce_user, announce_refresh_token)

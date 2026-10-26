@@ -33,6 +33,14 @@ public final class MessagingDtos {
     public record PageResponse<T>(List<T> items, int page, int size) {
     }
 
+    /** {@code GET /api/conversations/unread}: conversations with something unread, and the unread messages in total. */
+    public record UnreadResponse(int conversations, int messages) {
+    }
+
+    /** {@code GET /api/admin/conversations/summary}: the support queue length and the staff member's own unread conversations. */
+    public record SummaryResponse(int waiting, int myUnread) {
+    }
+
     /** The state a command produced, without the aggregate's internal bookkeeping. */
     public record ConversationResponse(String id, String type, String announceId, Integer buyerId, Integer sellerId, String subject,
                                        String status, int lastSeq, List<Participant> participants, Offer openOffer, Offer acceptedOffer,

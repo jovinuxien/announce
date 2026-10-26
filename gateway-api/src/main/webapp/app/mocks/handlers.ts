@@ -179,6 +179,11 @@ export const handlers = [
 
   // ---- conversations (messaging's member routes; the caller is member #1)
   http.get('/api/conversations', ({ request }) => HttpResponse.json(page(inboxOf(ME), request.url))),
+  // before /:id so the literal path wins; the same arithmetic as the inbox rows, CLOSED and BLOCKED left out
+  http.get('/api/conversations/unread', () => {
+    const open = inboxOf(ME).filter(c => c.status !== 'CLOSED' && c.status !== 'BLOCKED' && (c.unread ?? 0) > 0);
+    return HttpResponse.json({ conversations: open.length, messages: open.reduce((n, c) => n + (c.unread ?? 0), 0) });
+  }),
   http.post('/api/conversations', async ({ request }) => {
     try {
       const body = (await request.json()) as OpenConversationRequest;

@@ -7,6 +7,11 @@
     "OFFER_DECLINED": "Buddet blev afvist."
   },
   "contactSeller": "Skriv til sælger",
+  "desktop": {
+    "denied": "Browseren afviste notifikationer; tillad dem for dette websted for at slå det til.",
+    "hint": "Viser en systemnotifikation, når en besked kommer, mens denne fane er i baggrunden.",
+    "label": "Skrivebordsnotifikationer"
+  },
   "inbox": {
     "contactSupport": "Kontakt support",
     "contactSupportHint": "Beskriv problemet; en supportmedarbejder slutter sig til samtalen. Du kan skrive videre imens.",
@@ -60,5 +65,13 @@
     "waiting": "Venter på, at en supportmedarbejder slutter sig til. Du kan allerede skrive.",
     "with": "med medlem #{{id}}",
     "yourOffer": "Dit bud på {{amount}} venter på sælgeren."
+  },
+  "toast": {
+    "image": "Nyt billede",
+    "joined": "En supportmedarbejder deltager nu i din samtale",
+    "member": "Medlem #{{id}}",
+    "offer": "Nyt bud",
+    "support": "Support",
+    "system": "Announce"
   }
 }

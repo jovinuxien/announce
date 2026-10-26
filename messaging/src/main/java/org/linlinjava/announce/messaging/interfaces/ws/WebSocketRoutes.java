@@ -7,15 +7,19 @@ import org.springframework.web.reactive.handler.SimpleUrlHandlerMapping;
 
 import java.util.Map;
 
-/** Maps the two WebSocket endpoints; the {@code WebSocketHandlerAdapter} comes from Spring Boot's WebFlux setup. */
+/**
+ * Maps the three WebSocket endpoints: one conversation, the staff dashboard, and the per-user channel; the
+ * {@code WebSocketHandlerAdapter} comes from Spring Boot's WebFlux setup.
+ */
 @Configuration(proxyBeanMethods = false)
 public class WebSocketRoutes {
 
     public static final String CONVERSATIONS = "/ws/conversations/*";
     public static final String STAFF = "/ws/staff";
+    public static final String ME = "/ws/me";
 
     @Bean
-    HandlerMapping messagingWebSocketMapping(ConversationWebSocketHandler conversations, StaffWebSocketHandler staff) {
-        return new SimpleUrlHandlerMapping(Map.of(CONVERSATIONS, conversations, STAFF, staff), -1);
+    HandlerMapping messagingWebSocketMapping(ConversationWebSocketHandler conversations, StaffWebSocketHandler staff, MeWebSocketHandler me) {
+        return new SimpleUrlHandlerMapping(Map.of(CONVERSATIONS, conversations, STAFF, staff, ME, me), -1);
     }
 }

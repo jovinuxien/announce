@@ -41,7 +41,7 @@ class ConversationQueriesAttachTest {
         properties.getAttach().setRechecks(RECHECKS);
         properties.getAttach().setRecheckInterval(Duration.ofMillis(5));
         when(participants.selectByExample(any())).thenReturn(Flux.just(participant(BUYER, "BUYER"), participant(SELLER, "SELLER")));
-        return new ConversationQueries(conversations, participants, mock(AnnounceChatMessageMapper.class), new SimpleMeterRegistry(), properties);
+        return new ConversationQueries(conversations, participants, mock(AnnounceChatMessageMapper.class), mock(org.springframework.r2dbc.core.DatabaseClient.class), new SimpleMeterRegistry(), properties);
     }
 
     /** The projection writes the row after {@code missingLookups} look-ups found nothing. */

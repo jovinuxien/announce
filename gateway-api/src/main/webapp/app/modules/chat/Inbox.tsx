@@ -1,11 +1,13 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Button, Card, Form, ListGroup } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
-import { useAppSelector } from 'app/config/store';
+import { useAppDispatch, useAppSelector } from 'app/config/store';
 import { chatApi } from 'app/shared/api/chatApi';
 import ProblemAlert from 'app/shared/components/ProblemAlert';
 import { ConversationView, otherMember } from 'app/shared/model/chat';
+import { activityBody } from 'app/shared/notifications/activityText';
+import { desktopToggled, selectActivity, selectDesktopOptIn } from 'app/shared/notifications/notificationsSlice';
 import { formatDateTime } from 'app/shared/util/dates';
 import { describeError } from 'app/shared/util/problem';
 
@@ -20,8 +22,15 @@ const clientMsgId = () => (typeof crypto !== 'undefined' && 'randomUUID' in cryp
 export default function Inbox() {
   const { t, i18n } = useTranslation('chat');
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
   const me = useAppSelector(s => s.auth.user?.id);
+  const activity = useAppSelector(selectActivity);
+  const desktop = useAppSelector(selectDesktopOptIn);
+  const [desktopDenied, setDesktopDenied] = useState(false);
   const [items, setItems] = useState<ConversationView[] | null>(null);
+  /** The last activity preview per conversation, shown under the row's title. */
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const appliedActivity = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
@@ -42,6 +51,40 @@ export default function Inbox() {
     const timer = window.setInterval(() => void load(), INBOX_POLL_MS);
     return () => window.clearInterval(timer);
   }, [load]);
+
+  // an activity frame moves its row at once (unread, time, preview); a conversation the list does not hold yet is loaded
+  useEffect(() => {
+    const latest = activity[0];
+    if (!latest || latest.key === appliedActivity.current || !items) return;
+    appliedActivity.current = latest.key;
+    setPreviews(prev => ({ ...prev, [latest.conversationId]: activityBody(latest, t) }));
+    if (!items.some(c => c.id === latest.conversationId)) {
+      void load();
+      return;
+    }
+    setItems(prev =>
+      prev
+        ? prev.map(c =>
+            c.id === latest.conversationId
+              ? { ...c, unread: (c.unread ?? 0) + (latest.messageId ? 1 : 0), lastMessageAt: latest.messageId ? latest.at : c.lastMessageAt, updatedAt: latest.at }
+              : c
+          )
+        : prev
+    );
+  }, [activity, items, load, t]);
+
+  // the opt-in: the permission prompt may only follow a click, so it is asked for here and never in the socket hook
+  const toggleDesktop = (on: boolean) => {
+    setDesktopDenied(false);
+    if (!on) {
+      dispatch(desktopToggled(false));
+      return;
+    }
+    Notification.requestPermission().then(permission => {
+      if (permission === 'granted') dispatch(desktopToggled(true));
+      else setDesktopDenied(true);
+    });
+  };
 
   const contactSupport = async (e: FormEvent) => {
     e.preventDefault();
@@ -89,6 +132,11 @@ export default function Inbox() {
                       {t('inbox.openOffer')}
                     </Badge>
                   )}
+                  {previews[c.id] && (
+                    <span className="d-block small text-muted text-truncate" data-testid="preview">
+                      {previews[c.id]}
+                    </span>
+                  )}
                 </span>
                 <span className="small text-muted text-nowrap">
                   {!!c.unread && (
@@ -102,6 +150,19 @@ export default function Inbox() {
             );
           })}
         </ListGroup>
+      )}
+      {typeof Notification !== 'undefined' && (
+        <div className="mb-4">
+          <Form.Check
+            type="switch"
+            id="desktop-notifications"
+            label={t('desktop.label')}
+            checked={desktop}
+            onChange={e => toggleDesktop(e.target.checked)}
+            data-testid="desktop-switch"
+          />
+          <div className="form-text">{desktopDenied ? t('desktop.denied') : t('desktop.hint')}</div>
+        </div>
       )}
       <Card>
         <Card.Body>

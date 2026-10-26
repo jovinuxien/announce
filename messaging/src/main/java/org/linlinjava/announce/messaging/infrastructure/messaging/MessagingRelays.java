@@ -7,6 +7,8 @@ import org.linlinjava.announce.messaging.api.ConversationOpenedV1;
 import org.linlinjava.announce.messaging.api.OfferAcceptedV1;
 import org.linlinjava.announce.messaging.application.live.ConversationStatusLive;
 import org.linlinjava.announce.messaging.application.live.MessageLive;
+import org.linlinjava.announce.messaging.application.live.QueueLive;
+import org.linlinjava.announce.messaging.domain.conversation.ConversationType;
 import org.linlinjava.announce.messaging.domain.conversation.events.ConversationBlocked;
 import org.linlinjava.announce.messaging.domain.conversation.events.ConversationClosed;
 import org.linlinjava.announce.messaging.domain.conversation.events.ConversationOpened;
@@ -24,7 +26,8 @@ import org.springframework.context.annotation.Configuration;
  *       {@code messaging-out-0}, topic {@code messaging.v1}: the order context consumes {@code OfferAcceptedV1};</li>
  *   <li>{@code messaging-live} maps every conversation event a client should see to a live record on binding
  *       {@code messaging-live-out-0}, topic {@code messaging.live}, keyed by the subject (the conversation id):
- *       every node subscribes and pushes to its own WebSocket sessions.</li>
+ *       every node subscribes and pushes to its own WebSocket sessions. A support conversation opening also
+ *       becomes a {@code QueueLive} for the staff dashboards.</li>
  * </ul>
  */
 @Configuration(proxyBeanMethods = false)
@@ -50,6 +53,11 @@ public class MessagingRelays {
     @Bean
     PublicEventRelay messagingLiveEvents(PublicEventRelays relays) {
         return relays.forGroup(LIVE_GROUP).binding(LIVE_BINDING)
+                // a support request enters the staff queue; a LISTING conversation is nobody's queue item (null = skip)
+                .map(ConversationOpened.class, QueueLive.class, (event, envelope) ->
+                        event.type() == ConversationType.SUPPORT
+                                ? new QueueLive(Subjects.idOf(envelope.subject()), event.subject(), event.buyerId(), event.at())
+                                : null)
                 .map(MessagePosted.class, MessageLive.class, (event, envelope) ->
                         new MessageLive(Subjects.idOf(envelope.subject()), event.messageId(), event.seq(), event.sender().type().name(),
                                 event.sender().id(), event.contentType().name(), event.content(), event.attachmentUrl(), event.offerAmountCents(),

@@ -43,7 +43,7 @@ class ConversationQueriesInboxTest {
     final AnnounceConversationMapper conversations = mock(AnnounceConversationMapper.class);
     final AnnounceConversationParticipantMapper participants = mock(AnnounceConversationParticipantMapper.class);
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    final ConversationQueries queries = new ConversationQueries(conversations, participants, mock(AnnounceChatMessageMapper.class),
+    final ConversationQueries queries = new ConversationQueries(conversations, participants, mock(AnnounceChatMessageMapper.class), mock(org.springframework.r2dbc.core.DatabaseClient.class),
             meters, new MessagingProperties());
 
     @Test

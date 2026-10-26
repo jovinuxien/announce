@@ -4,14 +4,17 @@ import org.linlinjava.announce.messaging.application.Bulletins;
 import org.linlinjava.announce.messaging.application.Bulletins.BulletinView;
 import org.linlinjava.announce.messaging.application.ConversationQueries;
 import org.linlinjava.announce.messaging.application.ConversationQueries.ConversationView;
+import org.linlinjava.announce.messaging.application.ConversationQueries.Viewer;
 import org.linlinjava.announce.messaging.application.Conversations;
 import org.linlinjava.announce.messaging.domain.conversation.ConversationStatus;
+import org.linlinjava.announce.messaging.domain.conversation.ParticipantType;
 import org.linlinjava.announce.messaging.domain.conversation.Sender;
 import org.linlinjava.announce.messaging.interfaces.Principals;
 import org.linlinjava.announce.messaging.interfaces.rest.MessagingDtos.BlockRequest;
 import org.linlinjava.announce.messaging.interfaces.rest.MessagingDtos.BulletinRequest;
 import org.linlinjava.announce.messaging.interfaces.rest.MessagingDtos.ConversationResponse;
 import org.linlinjava.announce.messaging.interfaces.rest.MessagingDtos.PageResponse;
+import org.linlinjava.announce.messaging.interfaces.rest.MessagingDtos.SummaryResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,6 +56,14 @@ public class AdminMessagingController {
                                                          @RequestParam(defaultValue = "20") int size) {
         Integer staffId = Principals.staff(headers);
         return queries.byStatus(status, page, size).collectList().map(items -> new PageResponse<>(items, page, size));
+    }
+
+    /** The queue length and the staff member's own unread conversations, for the sidebar badge; above {@code /conversations/{id}/...}. */
+    @GetMapping("/conversations/summary")
+    public Mono<SummaryResponse> summary(@RequestHeader HttpHeaders headers) {
+        Integer staffId = Principals.staff(headers);
+        return Mono.zip(queries.waitingCount(), queries.unread(new Viewer(ParticipantType.ADMIN, staffId)))
+                .map(t -> new SummaryResponse(t.getT1(), t.getT2().conversations()));
     }
 
     @PostMapping("/conversations/{id}/join")

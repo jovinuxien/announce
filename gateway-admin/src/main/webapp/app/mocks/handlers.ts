@@ -123,6 +123,11 @@ export const handlers = [
   }),
 
   // chat (§14)
+  // GET /api/admin/conversations/summary: the queue length and the signed-in staff member's unread conversations
+  http.get('/api/admin/conversations/summary', () => {
+    const mine = conversations.filter((c) => c.status !== 'CLOSED' && c.status !== 'BLOCKED' && c.participants.some((p) => p.type === 'ADMIN' && p.id === 1 && c.lastMessageSeq > p.lastReadSeq));
+    return HttpResponse.json({ waiting: conversations.filter((c) => c.status === 'WAITING').length, myUnread: mine.length });
+  }),
   // GET /api/admin/conversations?status=WAITING&page&size: one status, oldest first, {items,page,size} without total
   http.get('/api/admin/conversations', async ({ request }) => {
     await delay(120);

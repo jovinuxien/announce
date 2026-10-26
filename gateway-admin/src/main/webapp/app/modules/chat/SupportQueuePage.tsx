@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Button, Card, Form, Spinner, Table } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
@@ -18,8 +19,10 @@ import Pagination from 'app/shared/ui/Pagination';
 import StatusBadge from 'app/shared/ui/StatusBadge';
 import { usePaging } from 'app/shared/ui/usePaging';
 import MockBanner from 'app/modules/trade/MockBanner';
+import { useAppSelector } from 'app/shared/auth/useAuth';
+import { selectQueueFrames } from 'app/shared/notifications/notificationsSlice';
 
-/** How often the queue refetches while shown: nothing pushes queue changes to the staff channel. */
+/** How often the queue refetches while shown; a `queue` frame on the staff channel refetches it at once as well. */
 export const QUEUE_POLL_MS = 15_000;
 
 function statusOf(value: string | null): ConversationStatus {
@@ -36,7 +39,15 @@ export default function SupportQueuePage() {
   const navigate = useNavigate();
   const { params, page, size, setPage, setSize, setParam } = usePaging();
   const status = statusOf(params.get('status'));
-  const { data, error, isLoading } = useListConversationsQuery({ status, page, size }, { pollingInterval: QUEUE_POLL_MS });
+  const { data, error, isLoading, refetch } = useListConversationsQuery({ status, page, size }, { pollingInterval: QUEUE_POLL_MS });
+  // a new support request shows within a second: the shell's staff socket counts the queue frames
+  const queueFrames = useAppSelector(selectQueueFrames);
+  const seenFrames = useRef(queueFrames);
+  useEffect(() => {
+    if (queueFrames === seenFrames.current) return;
+    seenFrames.current = queueFrames;
+    void refetch();
+  }, [queueFrames, refetch]);
   const [join, joinState] = useJoinConversationMutation();
   const onJoin = async (id: string) => {
     try {

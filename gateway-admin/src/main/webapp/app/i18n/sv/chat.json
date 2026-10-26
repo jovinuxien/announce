@@ -78,5 +78,16 @@
     "all": "Alla klienter",
     "web": "Webb",
     "mobile": "Mobil"
+  },
+  "notifications": {
+    "queue": "Ny supportförfrågan",
+    "noSubject": "Inget ämne",
+    "member": "Medlem #{{id}}",
+    "support": "Medarbetare #{{id}}",
+    "system": "System",
+    "offer": "Nytt bud",
+    "image": "Ny bild",
+    "joined": "Anslöt till konversationen",
+    "conversation": "Konversation {{id}}"
   }
 }

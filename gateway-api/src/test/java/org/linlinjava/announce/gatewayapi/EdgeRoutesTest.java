@@ -243,6 +243,26 @@ class EdgeRoutesTest {
     @Test
     void webSocketWithoutTokenIs401() {
         client.get().uri("/ws/conversations/conv-1").exchange().expectStatus().isUnauthorized();
+        client.get().uri("/ws/me").exchange().expectStatus().isUnauthorized();
+    }
+
+    /** The per-user notification channel rides the same route as the conversation sockets. */
+    @Test
+    void theMeSocketHandshakeIsRoutedToMessagingWithTheIdentity() throws Exception {
+        ReactorNettyWebSocketClient ws = new ReactorNettyWebSocketClient();
+        URI uri = URI.create("ws://localhost:" + port + "/ws/me?access_token=" + memberToken());
+        String first = ws.execute(uri, session -> session.receive().map(m -> m.getPayloadAsText()).next()
+                        .flatMap(msg -> session.close().thenReturn(msg))
+                        .then())
+                .then(Mono.just("connected"))
+                .block(Duration.ofSeconds(10));
+        assertEquals("connected", first);
+        RecordedRequest r = downstream();
+        assertEquals("/ws/me", r.getPath());
+        assertEquals("websocket", r.getHeader("Upgrade").toLowerCase());
+        assertEquals("1", r.getHeader("X-User-Id"));
+        assertEquals("MEMBER", r.getHeader("X-User-Type"));
+        assertTrue(MachineTokens.verify(machine, r.getHeader(MachineTokens.HEADER), Instant.now().getEpochSecond(), 60));
     }
 
     @Test

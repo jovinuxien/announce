@@ -11,11 +11,14 @@ import org.linlinjava.announce.db.domain.AnnounceConversation;
 import org.linlinjava.announce.db.domain.AnnounceConversationExample;
 import org.linlinjava.announce.db.domain.AnnounceConversationParticipant;
 import org.linlinjava.announce.db.domain.AnnounceConversationParticipantExample;
+import org.linlinjava.announce.messaging.application.live.ConversationParticipants.Facts;
+import org.linlinjava.announce.messaging.application.live.ConversationParticipants.Ref;
 import org.linlinjava.announce.messaging.domain.conversation.ConversationRules;
 import org.linlinjava.announce.messaging.domain.conversation.ConversationStatus;
 import org.linlinjava.announce.messaging.domain.conversation.ParticipantType;
 import org.linlinjava.announce.messaging.infrastructure.metrics.MessagingMeters;
 import org.springframework.http.HttpStatus;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -33,7 +36,8 @@ import java.util.Map;
  *
  * <p>A page of conversations costs two statements whatever its size: the page itself, then the participants of
  * every conversation on it in one {@code IN} query (tuning step 7 of {@code doc/messaging-architecture.md}).
- * Every public read is timed as {@code messaging.query.latency{query}}.
+ * Every public read is timed as {@code messaging.query.latency{query}}. The unread counts ({@link #unread}) are two
+ * scalars from one statement, read through the {@link DatabaseClient} rather than a generated mapper.
  */
 @Service
 public class ConversationQueries {
@@ -59,6 +63,10 @@ public class ConversationQueries {
                                    LocalDateTime createdAt, LocalDateTime updatedAt, LocalDateTime closedAt, String blockedReason) {
     }
 
+    /** Conversations with something unread for a viewer, and their unread messages in total (CLOSED and BLOCKED left out). */
+    public record UnreadCounts(int conversations, int messages) {
+    }
+
     public record MessageView(String id, String conversationId, int seq, String senderType, Integer senderId, String contentType,
                               String content, String attachmentUrl, BigDecimal offerAmount, String offerCurrency, String offerStatus,
                               String clientMsgId, LocalDateTime sentAt) {
@@ -72,14 +80,16 @@ public class ConversationQueries {
     private final AnnounceConversationMapper conversations;
     private final AnnounceConversationParticipantMapper participants;
     private final AnnounceChatMessageMapper messages;
+    private final DatabaseClient db;
     private final MeterRegistry meters;
     private final MessagingProperties properties;
 
     public ConversationQueries(AnnounceConversationMapper conversations, AnnounceConversationParticipantMapper participants,
-                               AnnounceChatMessageMapper messages, MeterRegistry meters, MessagingProperties properties) {
+                               AnnounceChatMessageMapper messages, DatabaseClient db, MeterRegistry meters, MessagingProperties properties) {
         this.conversations = conversations;
         this.participants = participants;
         this.messages = messages;
+        this.db = db;
         this.meters = meters;
         this.properties = properties;
     }
@@ -130,6 +140,48 @@ public class ConversationQueries {
                 .map(view -> viewer.staff() || view.unread() != null)
                 .switchIfEmpty(Mono.defer(() -> rechecksLeft == 0 ? Mono.just(false)
                         : Mono.delay(properties.getAttach().getRecheckInterval()).then(mayAttach(id, viewer, rechecksLeft - 1))));
+    }
+
+    /**
+     * The viewer's unread counts for the header badge: one statement over the participant rows joined to their
+     * conversations, counting the rows whose conversation moved past the viewer's read marker.
+     */
+    public Mono<UnreadCounts> unread(Viewer viewer) {
+        return timed("unread", db.sql("""
+                        select count(*) as conversations, coalesce(sum(c.last_message_seq - coalesce(p.last_read_seq, 0)), 0) as messages
+                        from announce_conversation_participant p
+                        join announce_conversation c on c.id = p.conversation_id and c.deleted = 0
+                        where p.participant_type = :type and p.participant_id = :id and p.deleted = 0
+                          and c.status not in ('CLOSED', 'BLOCKED')
+                          and c.last_message_seq > coalesce(p.last_read_seq, 0)
+                        """)
+                .bind("type", viewer.type().name()).bind("id", viewer.id())
+                .map((row, meta) -> new UnreadCounts(number(row.get("conversations")), number(row.get("messages"))))
+                .one()
+                .defaultIfEmpty(new UnreadCounts(0, 0)));
+    }
+
+    /** How many support conversations wait for a staff member. */
+    public Mono<Integer> waitingCount() {
+        AnnounceConversationExample example = new AnnounceConversationExample();
+        example.or().andStatusEqualTo(ConversationStatus.WAITING.name()).andDeletedEqualTo(false);
+        return timed("waiting", conversations.countByExample(example).map(Long::intValue).defaultIfEmpty(0));
+    }
+
+    /**
+     * What the per-user fan-out needs about a conversation: its type, announce and subject, and who takes part;
+     * empty when the read model does not hold the row (yet). Not timed: it is the live consumer's own look-up.
+     */
+    public Mono<Facts> facts(String id) {
+        return conversations.selectByPrimaryKey(id).flatMap(row -> {
+            AnnounceConversationParticipantExample example = new AnnounceConversationParticipantExample();
+            example.or().andConversationIdEqualTo(id).andDeletedEqualTo(false);
+            example.setOrderByClause("id asc");
+            return participants.selectByExample(example)
+                    .map(p -> new Ref(ParticipantType.valueOf(p.getParticipantType()), p.getParticipantId()))
+                    .collectList()
+                    .map(refs -> new Facts(row.getId(), row.getType(), row.getAnnounceId(), row.getSubject(), refs));
+        });
     }
 
     /** The support queue (status WAITING) or any other status, oldest first; staff only. */
@@ -212,5 +264,10 @@ public class ConversationQueries {
 
     private static int n(Integer value) {
         return value == null ? 0 : value;
+    }
+
+    /** A count or sum as the driver hands it over (Long, BigDecimal or Integer depending on the expression). */
+    private static int number(Object value) {
+        return value instanceof Number number ? number.intValue() : 0;
     }
 }

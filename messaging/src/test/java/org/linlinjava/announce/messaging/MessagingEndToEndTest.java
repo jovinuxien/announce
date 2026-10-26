@@ -594,12 +594,168 @@ class MessagingEndToEndTest {
         assertThat(new WsClient().connect("/ws/staff", null, 0).awaitClose().getCode()).isEqualTo(ConversationWebSocketHandler.NOT_AUTHENTICATED);
     }
 
+    // ------------------------------------------------------------------ notifications (worktree chat-notifications)
+
+    /**
+     * The per-user channel: a message posted in a conversation reaches the {@code /ws/me} socket of every other
+     * participant as one {@code activity} frame, whatever page they have open; the sender and a member who is
+     * not a participant receive nothing.
+     */
+    @Test
+    @Order(6)
+    void anActivityFrameReachesTheOtherParticipantOnly() {
+        WsClient buyer = new WsClient().connect("/ws/me", AS_MEMBER, BUYER);
+        WsClient seller = new WsClient().connect("/ws/me", AS_MEMBER, SELLER);
+        WsClient stranger = new WsClient().connect("/ws/me", AS_MEMBER, STRANGER);
+        await().atMost(WAIT).until(() -> sessions.userSessions() == 3);
+        try {
+            buyer.send(Map.of("type", "ping"));
+            buyer.awaitFrame("pong", f -> true);
+
+            String text = "Is it still available? I could pick it up tomorrow afternoon if that suits you, otherwise any evening this week works for me too.";
+            byte[] body = client.post().uri("/api/conversations/" + CONVERSATION + "/messages").headers(h -> identity(h, AS_MEMBER, BUYER))
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"clientMsgId\":\"n1\",\"content\":\"" + text + "\"}")
+                    .exchange().expectStatus().isCreated().expectBody().returnResult().getResponseBody();
+            String messageId = parse(new String(body)).get("messageId").toString();
+
+            Map<String, Object> activity = seller.awaitFrame("activity", f -> messageId.equals(f.get("messageId")));
+            assertThat(activity).containsEntry("conversationId", CONVERSATION).containsEntry("conversationType", "LISTING")
+                    .containsEntry("announceId", ANNOUNCE).containsEntry("senderType", "USER").containsEntry("senderId", BUYER)
+                    .containsEntry("contentType", "TEXT").containsEntry("preview", text.substring(0, 120));
+            assertThat(activity.get("seq")).isNotNull();
+            assertThat(activity).doesNotContainKey("content");
+            await().pollDelay(Duration.ofSeconds(2)).atMost(WAIT).untilAsserted(() -> {
+                assertThat(seller.received).filteredOn(f -> "activity".equals(f.get("type"))).as("exactly one activity for the seller").hasSize(1);
+                assertThat(buyer.received).as("the sender is not notified").noneMatch(f -> "activity".equals(f.get("type")));
+                assertThat(stranger.received).as("a member outside the conversation is not notified").noneMatch(f -> "activity".equals(f.get("type")));
+            });
+        } finally {
+            buyer.close();
+            seller.close();
+            stranger.close();
+        }
+        await().atMost(WAIT).until(() -> sessions.userSessions() == 0);
+    }
+
+    /**
+     * A support request pushes a {@code queue} frame to the staff dashboards; the staff join pushes an
+     * {@code activity} without a message to the member; afterwards the staff member's posts reach the member's
+     * channel and the member's posts reach the staff member's dashboard socket (the admin SPA holds one socket).
+     */
+    @Test
+    @Order(7)
+    void aSupportRequestReachesTheStaffSocketsAndTheJoinReachesTheMember() {
+        WsClient dashboard = new WsClient().connect("/ws/staff?clientType=desktop", AS_STAFF, STAFF);
+        WsClient member = new WsClient().connect("/ws/me", AS_MEMBER, OTHER_BUYER);
+        await().atMost(WAIT).until(() -> sessions.staffSessions() == 1 && sessions.userSessions() == 1);
+        try {
+            byte[] body = open(OTHER_BUYER, "{\"type\":\"SUPPORT\",\"subject\":\"e2e Refund please\"}").expectStatus().isCreated()
+                    .expectBody().returnResult().getResponseBody();
+            String id = parse(new String(body)).get("id").toString();
+            conversations.add(id);
+
+            Map<String, Object> queue = dashboard.awaitFrame("queue", f -> id.equals(f.get("conversationId")));
+            assertThat(queue).containsEntry("subject", "e2e Refund please").containsEntry("memberId", OTHER_BUYER);
+            assertThat(queue.get("at")).isNotNull();
+            await().atMost(WAIT).untilAsserted(() -> assertThat(number(summary(STAFF).get("waiting"))).isGreaterThanOrEqualTo(1));
+
+            client.post().uri("/api/admin/conversations/" + id + "/join").headers(h -> identity(h, AS_STAFF, STAFF)).exchange()
+                    .expectStatus().isOk().expectBody().jsonPath("$.status").isEqualTo("OPEN");
+            Map<String, Object> joined = member.awaitFrame("activity", f -> id.equals(f.get("conversationId")));
+            assertThat(joined).containsEntry("conversationType", "SUPPORT").containsEntry("subject", "e2e Refund please")
+                    .containsEntry("senderType", "ADMIN").containsEntry("senderId", STAFF).containsEntry("seq", 0);
+            assertThat(joined.get("messageId")).as("a join carries no message").isNull();
+            assertThat(joined.get("preview")).isNull();
+
+            body = client.post().uri("/api/conversations/" + id + "/messages").headers(h -> identity(h, AS_STAFF, STAFF))
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"clientMsgId\":\"sr1\",\"content\":\"How can I help?\"}")
+                    .exchange().expectStatus().isCreated().expectBody().returnResult().getResponseBody();
+            String staffMessage = parse(new String(body)).get("messageId").toString();
+            assertThat(member.awaitFrame("activity", f -> staffMessage.equals(f.get("messageId"))))
+                    .containsEntry("senderType", "ADMIN").containsEntry("preview", "How can I help?");
+
+            body = client.post().uri("/api/conversations/" + id + "/messages").headers(h -> identity(h, AS_MEMBER, OTHER_BUYER))
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"clientMsgId\":\"sr2\",\"content\":\"The parcel never came\"}")
+                    .exchange().expectStatus().isCreated().expectBody().returnResult().getResponseBody();
+            String memberMessage = parse(new String(body)).get("messageId").toString();
+            assertThat(dashboard.awaitFrame("activity", f -> memberMessage.equals(f.get("messageId"))))
+                    .containsEntry("senderType", "USER").containsEntry("senderId", OTHER_BUYER).containsEntry("preview", "The parcel never came");
+            assertThat(member.received).filteredOn(f -> memberMessage.equals(f.get("messageId"))).as("the sender is not notified").isEmpty();
+            // the staff member's own unread conversations: this one, with the member's message
+            await().atMost(WAIT).untilAsserted(() -> assertThat(number(summary(STAFF).get("myUnread"))).isGreaterThanOrEqualTo(1));
+            // the summary is staff only
+            get("/api/admin/conversations/summary", AS_MEMBER, OTHER_BUYER).expectStatus().isForbidden();
+        } finally {
+            dashboard.close();
+            member.close();
+        }
+        await().atMost(WAIT).until(() -> sessions.staffSessions() == 0 && sessions.userSessions() == 0);
+    }
+
+    /** The badge count comes from the read model: it agrees with the inbox rows and drops to zero once the rows are read. */
+    @Test
+    @Order(8)
+    void unreadCountsMatchTheInboxAndDropAfterMarkRead() {
+        await().atMost(WAIT).untilAsserted(() -> {
+            List<Map<String, Object>> rows = inbox(SELLER);
+            List<Map<String, Object>> open = rows.stream()
+                    .filter(r -> !List.of("CLOSED", "BLOCKED").contains(r.get("status")) && number(r.get("unread")) > 0).toList();
+            Map<String, Object> counts = unread(SELLER);
+            assertThat(open).as("the buyer's message of the activity test is unread").isNotEmpty();
+            assertThat(number(counts.get("conversations"))).isEqualTo(open.size());
+            assertThat(number(counts.get("messages"))).isEqualTo(open.stream().mapToInt(r -> number(r.get("unread"))).sum());
+        });
+        for (Map<String, Object> row : inbox(SELLER)) {
+            if (number(row.get("unread")) > 0) {
+                client.post().uri("/api/conversations/" + row.get("id") + "/read").headers(h -> identity(h, AS_MEMBER, SELLER))
+                        .contentType(MediaType.APPLICATION_JSON).bodyValue("{\"seq\":" + row.get("lastMessageSeq") + "}")
+                        .exchange().expectStatus().isNoContent();
+            }
+        }
+        await().atMost(WAIT).untilAsserted(() -> assertThat(unread(SELLER)).containsEntry("conversations", 0).containsEntry("messages", 0));
+        // a member with no conversation at all
+        assertThat(unread(STRANGER)).containsEntry("conversations", 0).containsEntry("messages", 0);
+        // the count needs an identity, like every read
+        client.get().uri("/api/conversations/unread").exchange().expectStatus().isUnauthorized();
+    }
+
+    /** {@code /ws/me} is the per-user channel of both SPAs: a member is welcome, nobody is not. */
+    @Test
+    @Order(9)
+    void theMeSocketRefusesAHandshakeWithoutAPrincipal() {
+        assertThat(new WsClient().connect("/ws/me", null, 0).awaitClose().getCode()).isEqualTo(ConversationWebSocketHandler.NOT_AUTHENTICATED);
+        WsClient staff = new WsClient().connect("/ws/me", AS_STAFF, STAFF);
+        await().atMost(WAIT).until(() -> sessions.userSessions() == 1);
+        staff.close();
+        await().atMost(WAIT).until(() -> sessions.userSessions() == 0);
+    }
+
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> inbox(int member) {
+        byte[] body = get("/api/conversations?size=50", AS_MEMBER, member).expectStatus().isOk().expectBody().returnResult().getResponseBody();
+        return (List<Map<String, Object>>) parse(new String(body)).get("items");
+    }
+
+    Map<String, Object> unread(int member) {
+        byte[] body = get("/api/conversations/unread", AS_MEMBER, member).expectStatus().isOk().expectBody().returnResult().getResponseBody();
+        return parse(new String(body));
+    }
+
+    Map<String, Object> summary(int staff) {
+        byte[] body = get("/api/admin/conversations/summary", AS_STAFF, staff).expectStatus().isOk().expectBody().returnResult().getResponseBody();
+        return parse(new String(body));
+    }
+
+    static int number(Object value) {
+        return value instanceof Number n ? n.intValue() : 0;
+    }
+
     /**
      * The handshake authorises against the read model, which the projection writes a little after the command
      * answered. The client does not wait: the handshake looks the conversation up again until it is there.
      */
     @Test
-    @Order(6)
+    @Order(10)
     void aSocketAttachesRightAfterTheConversationIsOpened() {
         conversations.add(RACE);
         open(BUYER, "{\"type\":\"LISTING\",\"announceId\":\"" + RACE_ANNOUNCE + "\"}").expectStatus().isCreated()
@@ -624,7 +780,7 @@ class MessagingEndToEndTest {
      * first write and refuses the others. The refused ones are dispatched again, so nobody's message is lost.
      */
     @Test
-    @Order(7)
+    @Order(11)
     void postsRacingInOneConversationAreAllAcknowledged() {
         WsClient buyer = new WsClient().connect("/ws/conversations/" + RACE, AS_MEMBER, BUYER);
         WsClient seller = new WsClient().connect("/ws/conversations/" + RACE, AS_MEMBER, SELLER);
@@ -668,7 +824,7 @@ class MessagingEndToEndTest {
      * conversation went through a cached state.
      */
     @Test
-    @Order(8)
+    @Order(12)
     void theCommandRouterHoldsTheStateRebuildingCache() {
         Object cache = org.springframework.test.util.ReflectionTestUtils.getField(commandRouter, "stateRebuildingCache");
         assertThat(cache).isInstanceOf(com.opencqrs.framework.command.cache.LruInMemoryStateRebuildingCache.class);
@@ -682,7 +838,7 @@ class MessagingEndToEndTest {
      * read them back by seq, and the checkpoints exist for both partitions.
      */
     @Test
-    @Order(9)
+    @Order(13)
     void theProcessorsAreLeaderElectedAndTheReadModelIsPartitioned() {
         // OpenCQRS keeps the processors, their controllers and the leader initiators in a child context
         org.springframework.context.ApplicationContext processors = applicationContext.getBean("openCqrsEventHandlingProcessorContext",
@@ -725,7 +881,7 @@ class MessagingEndToEndTest {
      * </ol>
      */
     @Test
-    @Order(10)
+    @Order(14)
     void aSlowSocketIsClosedAsSlowConsumerAndAStalledOneIsReclaimedByTheWriteTimeout() {
         String path = "/ws/conversations/" + CONVERSATION;
         String frame = "{\"type\":\"message\",\"conversationId\":\"" + CONVERSATION + "\",\"filler\":\"" + "x".repeat(4000) + "\"}";
@@ -782,7 +938,7 @@ class MessagingEndToEndTest {
      * browser and library does without application code, stays open for longer than that and can still post.
      */
     @Test
-    @Order(11)
+    @Order(15)
     void aSocketThatAnswersNoPingIsClosedAsIdleWhileOneThatDoesStaysOpen() {
         String path = "/ws/conversations/" + CONVERSATION;
         StalledClient mute = new StalledClient().connect(path, "MEMBER", BUYER, false);
@@ -818,7 +974,7 @@ class MessagingEndToEndTest {
 
     /** The meters of doc/messaging-architecture.md section 5 saw the traffic of the tests above. */
     @Test
-    @Order(12)
+    @Order(16)
     void metersCoverCommandsProjectionsAndTheLiveFanOut() {
         assertThat(timer(MessagingMeters.COMMAND_LATENCY, MessagingMeters.TAG_COMMAND, "PostMessage", MessagingMeters.TAG_OUTCOME, MessagingMeters.OUTCOME_OK).count())
                 .isGreaterThan(0);
@@ -840,6 +996,9 @@ class MessagingEndToEndTest {
         assertThat(live.count()).isGreaterThan(0);
         assertThat(live.max(java.util.concurrent.TimeUnit.SECONDS)).isLessThan(WAIT.toSeconds());
         assertThat(timer(MessagingMeters.LIVE_LATENCY, MessagingMeters.TAG_RECORD, "bulletin").count()).isGreaterThan(0);
+        assertThat(timer(MessagingMeters.LIVE_LATENCY, MessagingMeters.TAG_RECORD, "activity").count()).as("per-user fan-out").isGreaterThan(0);
+        assertThat(timer(MessagingMeters.LIVE_LATENCY, MessagingMeters.TAG_RECORD, "queue").count()).as("support queue fan-out").isGreaterThan(0);
+        assertThat(meters.get(MessagingMeters.LIVE_DELIVERED).tag(MessagingMeters.TAG_RECORD, "activity").counter().count()).isGreaterThan(0);
         Timer transport = timer(MessagingMeters.LIVE_TRANSPORT, MessagingMeters.TAG_RECORD, "message");
         assertThat(transport.count()).as("the Kafka leg is measured from the record timestamp").isEqualTo(live.count());
         assertThat(transport.max(java.util.concurrent.TimeUnit.SECONDS)).isLessThan(WAIT.toSeconds());
@@ -847,6 +1006,7 @@ class MessagingEndToEndTest {
                 .as("both sockets of the listing conversation received the messages").isGreaterThanOrEqualTo(2);
         assertThat(meters.get(MessagingMeters.SESSIONS).gauge().value()).as("every socket detached").isZero();
         assertThat(meters.get(MessagingMeters.STAFF_SESSIONS).gauge().value()).isZero();
+        assertThat(meters.get(MessagingMeters.USER_SESSIONS).gauge().value()).isZero();
         assertThat(meters.get(MessagingMeters.SINK_BUFFERED).gauge().value()).isZero();
         assertThat(meters.find(MessagingMeters.SINK_DROPPED).counters())
                 .as("only the slow consumer of the socket test lost frames")

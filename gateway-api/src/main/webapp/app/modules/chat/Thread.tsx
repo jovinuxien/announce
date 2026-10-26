@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Badge, Button, Card, Form, InputGroup } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
-import { useAppSelector } from 'app/config/store';
+import { useAppDispatch, useAppSelector } from 'app/config/store';
 import { chatApi } from 'app/shared/api/chatApi';
 import ProblemAlert from 'app/shared/components/ProblemAlert';
 import { ConversationView, isMine, isWritable, MessageView, messageOfFrame, otherMember, ServerFrame, staffOf, StatusChange } from 'app/shared/model/chat';
@@ -10,6 +10,7 @@ import { formatDateTime } from 'app/shared/util/dates';
 import { amountToCents, formatMoney } from 'app/shared/util/money';
 import { describeError } from 'app/shared/util/problem';
 import { ROW_RETRIES, ROW_SETTLE_MS } from 'app/shared/util/settle';
+import { refreshCounts } from 'app/shared/notifications/notificationsSlice';
 import { useConversationSocket } from './useConversationSocket';
 
 export const THREAD_POLL_MS = 5000;
@@ -27,6 +28,7 @@ export default function Thread() {
   const { id = '' } = useParams();
   const { t, i18n } = useTranslation('chat');
   const me = useAppSelector(s => s.auth.user?.id);
+  const dispatch = useAppDispatch();
   const [conversation, setConversation] = useState<ConversationView | null>(null);
   const [messages, setMessages] = useState<MessageView[]>([]);
   const [text, setText] = useState('');
@@ -118,10 +120,12 @@ export default function Thread() {
           return next;
         });
         refetchRowSoon();
-      } else if (f.type === 'ack') void catchUp();
-      else if (f.type === 'error') setError(f.detail);
+      } else if (f.type === 'ack') {
+        void catchUp();
+        if (f.action === 'read') void dispatch(refreshCounts()); // the badge drops while the thread is open
+      } else if (f.type === 'error') setError(f.detail);
     },
-    [append, refetchRowSoon, catchUp]
+    [append, refetchRowSoon, catchUp, dispatch]
   );
   const { state: socketState, send } = useConversationSocket(id || undefined, onFrame);
 
@@ -159,8 +163,8 @@ export default function Thread() {
     const seq = lastSeq.current;
     if (!conversation || seq === 0 || seq <= lastSeenSeq.current) return;
     lastSeenSeq.current = seq;
-    if (!send({ type: 'read', seq })) chatApi.markRead(id, seq).catch(() => undefined);
-  }, [messages.length, conversation, id, send]);
+    if (!send({ type: 'read', seq })) chatApi.markRead(id, seq).then(() => dispatch(refreshCounts())).catch(() => undefined);
+  }, [messages.length, conversation, id, send, dispatch]);
 
   const post = async (e: FormEvent) => {
     e.preventDefault();

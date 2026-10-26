@@ -32,7 +32,9 @@
     "profile": "Profil",
     "register": "Registrera",
     "search": "Sök",
-    "searchPlaceholder": "Sök varor, jobb och evenemang…"
+    "searchPlaceholder": "Sök varor, jobb och evenemang…",
+    "unread_one": "{{count}} oläst konversation",
+    "unread_other": "{{count}} olästa konversationer"
   },
   "home": {
     "browseAll": "Visa alla",

@@ -271,6 +271,28 @@ Observations: the search facet lagged the table by a few seconds while an import
 bulk); timestamps from the spiders (`crawledAt`, `checkedAt`) are UTC and are stored as-is next to the service's
 local times, an hour of slack the two-day staleness clock does not notice. The stack was left running.
 
+**Addendum, rerun 2026-10-27 after the database restore.** The live `announce_reactive_db` was dropped by another
+worktree session on 2026-10-25 22:15 (the bootstrap `announce_reactive_db.sql` starts with `DROP DATABASE`) and
+replayed from the MySQL binary log on 2026-10-26 (`~/.announce-stack/restore-announce_reactive_db-2026-10-25.sh`).
+The listing tables came back as left: 1343 rows, 962 ACTIVE all `INDEXED`, 200 STALE, 181 GONE, the migration
+columns and keys present. In between the machine rebooted and the two timers, which are `Persistent=true`, ran their
+catch-up passes (crawl feeds at 19:13, status feeds at 19:19 and 00:31); the other worktree's stack, running the
+listing code from before this branch, imported `dba_202610261913.jsonl` (445 rows inserted and indexed without
+bookkeeping, so `index_state` NONE) and rejected the status feeds into `failed/`. Rerun from this worktree at 03:06:
+
+| Step | Result |
+|---|---|
+| Flow after the restart (feeds returned from `hold/` and `failed/`, one file per poll) | `dba_status_202610261913`: seen 200, available 163, sold 30, removed 7, reactivated 1, priceChanged 5, indexed 6, documentsRemoved 4; `dba_status_202610270031`: 161 / 31 / 8, documentsRemoved 2; `tradera_202610261913.jsonl`: 800 inserted (785 GOOD, 15 WEAK), 800 indexed; `tradera_status_202610261919`: available 150, sold 25, ended 6, removed 19, priceChanged 4, documentsRemoved 7; `tradera_status_202610270037`: same counts, nothing left to change |
+| `POST /api/admin/listings/reindex` | `{removed: 5, indexed: 2189, failed: 0}` in 47 s: the 445 rows indexed without bookkeeping are `INDEXED`, the GONE rows that still claimed a document lost it |
+| Inventory after | DBA active 827 = indexed 827, TRADERA active 1362 = indexed 1362, `indexGap` 0 both; search facet `tradera 1362, dba 827, local 27` (2216 matches) |
+| Spot checks through the customer edge | `/api/listings/tradera-757877729` ACTIVE, GOOD, `/out` 302 to the tradera ad; `/api/listings/dba-25928764` GONE / SOLD from the 00:31 status feed, `/out` 410 |
+
+Lessons: a timer stopped with `systemctl --user stop` is back at the next login because the unit is enabled and
+persistent (disable it, or `systemctl --user mask`, for a real pause); while a stack without this branch's code runs
+against the live database, its import flow takes the status feeds as crawl feeds (they end in `failed/`, intact) and
+its crawl imports leave `index_state` NONE, which one reindex repairs. Timers restarted after this run; the stack was
+stopped to free the ports.
+
 ## 8. Out of scope for the first iteration
 
 Image upload to object storage (URLs only), SEO head rendering and sitemap (litemall has

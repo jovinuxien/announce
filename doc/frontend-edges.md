@@ -242,7 +242,7 @@ Observations: the main checkout's `gateway-api/target` jar dates from 2026-09-26
 and answers every proxied call with 401 `service-token-invalid`; the worktree jar is the one to run. The member
 (id 61) and the conversation were kept; their events live in the development store.
 
-### 7c. Chat notifications checklist (worktree `chat-notifications`, 2026-10-26)
+### 7d. Chat notifications checklist (worktree `chat-notifications`, 2026-10-26, executed 2026-10-27)
 
 What to run on the stack (`scripts/start-stack.sh`, accounts in `doc/stack-test-guide.pdf`): browser A and browser
 B signed in as two members, B on any page but the thread; A writes to B about an announce: B sees the header badge
@@ -253,7 +253,7 @@ member writes again: the staff toast names the member and the preview.
 
 | Step | Result |
 |---|---|
-| Manual run | **Not executed on 2026-10-26.** The live `announce_reactive_db` had been wiped on 2026-10-25 22:15 by another session (see the memory note on the bootstrap SQL) and held no member, admin or announce when this worktree finished; the point-in-time restore is the user's to run. The automated proof of the same path is `MessagingEndToEndTest` (orders 6-9: the `/ws/me` activity to the other participant only, the `queue` frame and the join activity, the unread counts against the inbox rows and after mark-read, the 4401 on `/ws/me` without a principal) plus the two SPA test files named in §14 and §15. To be recorded here after the restore. |
+| Manual run | **Executed 2026-10-27 03:34** on the stack started from this branch (jars of `ae3055d2`) against the live `announce_reactive_db` restored the day before. Three Chrome contexts driven by Playwright (system Chrome 131) stood in for three hand-operated windows; the script asserts the same things a person would look at. Member B (id 65, registered through `POST /auth/register` during the run) signed in, opened the listing conversation on announce 2000001 from "Message the seller", posted, and went to the home page; the seller `user123` answered from the thread: B's toast appeared 119 ms after the send with "Member #1" and the message, the header badge read 1, the title read `(1) Announce`, the toast opened the thread and the badge was gone once the thread had marked it read. `admin123` on the dashboard with a queue badge of 0: B sent a support request from the inbox and left the thread, the staff toast "New support request" appeared after 271 ms and the sidebar badge read 1; staff joined from the queue and B got "A support agent joined your conversation"; staff went back to the dashboard, B wrote again in the support thread, and the staff toast read "Member #65" with the message as preview 123 ms after the send. Thirteen of thirteen steps passed; the script and screenshots stayed in the session scratchpad (not committed). Two things to know when repeating it: `button[type="submit"]` matches the header search form before any page form in the customer SPA, and the stack's `/actuator/health` on announce-management answers 503 locally (Redis indicator), which `start-stack.sh` tolerates. |
 
 ## 8. Out of scope for the first iteration
 

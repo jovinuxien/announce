@@ -66,7 +66,9 @@ requests and WebSocket handshakes without a valid `X-Service-Token` (`announce.s
 | `POST /api/conversations/{id}/offers/accept` and `.../decline` | | the state |
 | `POST /api/conversations/{id}/read` | `{seq}` | 204 |
 | `POST /api/conversations/{id}/close` | | the state |
+| `GET /api/conversations/unread` | | `{conversations, messages}` for the caller: conversations with something unread and the unread messages in total, over its participant rows (`last_message_seq - last_read_seq`), CLOSED and BLOCKED left out; one statement, the source of the header badge (2026-10-26) |
 | `GET /api/admin/conversations?status=WAITING&page&size` | | the support queue (oldest first) |
+| `GET /api/admin/conversations/summary` | | `{waiting, myUnread}`: the queue length and the staff member's own unread conversations, for the admin sidebar badge (2026-10-26) |
 | `POST /api/admin/conversations/{id}/join`, `.../block` (`{reason}`), `.../close` | | the state |
 | `POST /api/admin/bulletins` | `{audience: STAFF/MEMBERS, clientType, content, expiresAt}` | 201 the bulletin, pushed to matching staff sockets |
 | `GET /api/admin/bulletins?audience=STAFF` | | bulletins not yet expired |
@@ -108,7 +110,41 @@ Frames the client receives:
 - `pong`.
 
 `ws://host/ws/staff?clientType=desktop` with a staff identity (`X-User-Id` + `X-User-Type=ADMIN`) receives `bulletin` frames for its client type
-(a bulletin without a client type reaches every staff socket).
+(a bulletin without a client type reaches every staff socket), `queue` frames for every support conversation
+opened, and `activity` frames for the conversations this staff member joined (below).
+
+**Per-user channel (2026-10-26).** `ws://host/ws/me` with the same headers (4401 without a principal; members
+and staff alike) is the notification channel of one user, whatever page is open: the client sends keep-alives
+only (`{"type":"ping"}` is answered with `pong`) and receives
+
+- `activity` for a message somebody else posted in one of the user's conversations:
+  `{"type":"activity","conversationId","conversationType","announceId","subject","messageId","seq",
+  "senderType","senderId","contentType","preview","at"}`, where `preview` is the first 120 characters of the
+  content for TEXT and SYSTEM and empty for OFFER and IMAGE (the client words those); the full content stays
+  in the `message` frame of the conversation socket;
+- `activity` with `messageId`, `contentType` and `preview` null, `seq` 0 and `senderType` ADMIN when staff
+  joined the user's support conversation.
+
+`queue` is `{"type":"queue","conversationId","subject","memberId","at"}`, pushed to every staff dashboard
+(`/ws/staff`) whatever its client type.
+
+| Live record | Produced by | Pushed to |
+|---|---|---|
+| `MessageLive` | relay, `MessagePosted` | `message` to the sockets of the conversation; `activity` to the per-user channels of every participant but the sender (a SYSTEM message excludes nobody), and to the dashboard sockets of a staff participant, so the admin SPA needs one socket |
+| `ConversationStatusLive` | relay, joins / offers / close / block | `status` to the sockets of the conversation; for JOINED also `activity` to the members of the conversation |
+| `QueueLive` | relay, `ConversationOpened` of type SUPPORT (a LISTING open maps to nothing) | `queue` to every staff dashboard |
+| `BulletinLive` | `StreamBridgeLiveFeed` | `bulletin` to the staff dashboards of its client type |
+
+The live record names the conversation, not its participants, and is not enlarged for that: the consumer asks
+the read model (`ConversationQueries.facts`: the row and its participant rows, two indexed selects) through
+`ConversationParticipants`, which keeps the answer 60 s per conversation (a bounded map, no cache library).
+The relay and the read-model projection are independent processors, so the first message of a conversation can
+reach a node before its participant rows exist: an empty answer is looked up again with the handshake's policy
+(`messaging.attach`) and never cached, and a JOINED status evicts the entry and waits for the new participant
+the same way. Delivery is at least once as for every live frame; a lost push costs a toast, and the badge is
+right again at the next `GET /api/conversations/unread`. Counts always come from the read model, never from
+counting frames. The pushes are measured as `messaging.live.latency{record=activity|queue}` and counted in
+`messaging.live.delivered`; the open channels in `messaging.user_sessions`.
 
 **What the node does to every socket** (`messaging.socket`, `SocketLifecycle`): it sends a WebSocket
 protocol ping every `ping-interval` (30 s), which browsers and client libraries answer by themselves; it
@@ -163,6 +199,8 @@ mvn -pl messaging spring-boot:run
 `mvn -pl messaging test`: `ConversationTest` (aggregate through `CommandFixture`),
 `ConversationControllerTest` (REST slice), `ConversationsRetryTest`, `ConversationQueriesAttachTest` and
 `ConversationQueriesInboxTest` (the retry, the handshake re-check and the one-query page against mocks),
+`ConversationParticipantsTest` and `LiveFramesPreviewTest` (the participant cache with its recheck and eviction,
+the `activity` / `queue` frames and the preview rule),
 `StatementCostProbeTest` (only with `-Dprobe=true`: the latency of one statement at every layer of the reactive
 MySQL path, printed as a table; the instrument of tuning step 9) and `MessagingEndToEndTest` (EventSourcingDB and Kafka
 from Testcontainers, the read model in the live `announce_reactive_db`; the class removes the rows it writes

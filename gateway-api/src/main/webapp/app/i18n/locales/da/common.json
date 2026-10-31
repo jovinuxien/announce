@@ -33,7 +33,9 @@
     "profile": "Profil",
     "register": "Opret bruger",
     "search": "Søg",
-    "searchPlaceholder": "Søg efter varer, job og events…"
+    "searchPlaceholder": "Søg efter varer, job og events…",
+    "unread_one": "{{count}} ulæst samtale",
+    "unread_other": "{{count}} ulæste samtaler"
   },
   "home": {
     "browseAll": "Se alle",

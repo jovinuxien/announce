@@ -78,5 +78,16 @@
     "all": "Alle klienter",
     "web": "Web",
     "mobile": "Mobil"
+  },
+  "notifications": {
+    "queue": "Ny supporthenvendelse",
+    "noSubject": "Intet emne",
+    "member": "Medlem #{{id}}",
+    "support": "Medarbejder #{{id}}",
+    "system": "System",
+    "offer": "Nyt bud",
+    "image": "Nyt billede",
+    "joined": "Deltager nu i samtalen",
+    "conversation": "Samtale {{id}}"
   }
 }

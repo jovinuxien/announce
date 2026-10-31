@@ -7,6 +7,11 @@
     "OFFER_DECLINED": "Budet avböjdes."
   },
   "contactSeller": "Skriv till säljaren",
+  "desktop": {
+    "denied": "Webbläsaren nekade aviseringar; tillåt dem för den här webbplatsen för att slå på det.",
+    "hint": "Visar en systemavisering när ett meddelande kommer medan den här fliken är i bakgrunden.",
+    "label": "Skrivbordsaviseringar"
+  },
   "inbox": {
     "contactSupport": "Kontakta supporten",
     "contactSupportHint": "Beskriv problemet; en supportmedarbetare ansluter till konversationen. Du kan fortsätta skriva under tiden.",
@@ -60,5 +65,13 @@
     "waiting": "Väntar på att en supportmedarbetare ansluter. Du kan redan skriva.",
     "with": "med medlem #{{id}}",
     "yourOffer": "Ditt bud på {{amount}} väntar på säljaren."
+  },
+  "toast": {
+    "image": "Ny bild",
+    "joined": "En supportmedarbetare anslöt till din konversation",
+    "member": "Medlem #{{id}}",
+    "offer": "Nytt bud",
+    "support": "Support",
+    "system": "Announce"
   }
 }

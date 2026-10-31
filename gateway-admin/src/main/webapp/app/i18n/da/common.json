@@ -67,7 +67,8 @@
     "bulletins": "Meddelelser",
     "users": "Medlemmer",
     "admins": "Administratorer",
-    "roles": "Roller og rettigheder"
+    "roles": "Roller og rettigheder",
+    "queueBadge": "{{count}} venter"
   },
   "kind": {
     "GOODS": "Varer",

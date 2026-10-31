@@ -2,9 +2,11 @@ import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { authReducer } from 'app/shared/auth/authSlice';
 import { authApi } from 'app/shared/api/authApi';
 import { adminApi } from 'app/shared/api/adminApi';
+import { notificationsReducer } from 'app/shared/notifications/notificationsSlice';
 
 export const rootReducer = combineReducers({
   auth: authReducer,
+  notifications: notificationsReducer,
   [authApi.reducerPath]: authApi.reducer,
   [adminApi.reducerPath]: adminApi.reducer,
 });

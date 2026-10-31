@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
+import { Route, Routes } from 'react-router-dom';
 import BulletinsPage from './BulletinsPage';
+import Shell from 'app/shared/layout/Shell';
 import { renderPage, server, useMockServer } from 'app/test/testUtils';
 import { FakeWebSocket, useFakeWebSocket } from 'app/test/fakeWebSocket';
 
@@ -47,8 +49,16 @@ describe('BulletinsPage', () => {
     expect(within(form).getByLabelText('Content')).toHaveValue('');
   });
 
-  it('listens on the staff channel as the web client and prepends a bulletin that arrives live', async () => {
-    renderPage(<BulletinsPage />, '/bulletins');
+  it('shows the bulletins that arrive live on the shell\'s staff channel (the web client)', async () => {
+    renderPage(
+      <Routes>
+        <Route element={<Shell />}>
+          <Route path="/bulletins" element={<BulletinsPage />} />
+        </Route>
+      </Routes>,
+      '*',
+      '/bulletins',
+    );
     await screen.findByTestId('bulletin-list');
     const ws = FakeWebSocket.last();
     expect(ws.url).toBe('ws://localhost/ws/staff?clientType=web&access_token=t');

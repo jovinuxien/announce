@@ -4,10 +4,12 @@ import { queryString } from './baseQuery';
 /**
  * The staff side of the messaging module through the admin edge (doc/frontend-edges.md §4, §11, §14):
  *  - the support queue and the staff actions: `/api/admin/conversations` (one status per call, WAITING by default,
- *    oldest first), `POST {id}/join | close | block`, `/api/admin/bulletins` (GET by audience, POST);
+ *    oldest first), `GET /api/admin/conversations/summary` (queue length + own unread, for the sidebar badge),
+ *    `POST {id}/join | close | block`, `/api/admin/bulletins` (GET by audience, POST);
  *  - what a staff member does inside a conversation goes through the member routes, which accept staff:
  *    `GET /api/conversations/{id}`, `GET {id}/messages?after=`, `POST {id}/messages`, `POST {id}/read`;
- *  - the live channels `/ws/conversations/{id}` and `/ws/staff?clientType=` (app/modules/chat/useSocket.ts).
+ *  - the live channels `/ws/conversations/{id}` and `/ws/staff?clientType=` (app/modules/chat/useSocket.ts); the
+ *    staff channel carries `bulletin`, `queue` and `activity` frames and is held once per session by the shell.
  * Types mirror `ConversationQueries.ConversationView / MessageView`, `Bulletins.BulletinView` and `MessagingDtos`
  * field for field. The write endpoints answer the aggregate state (`ConversationResponse`) or a `PostResult`, not
  * the read-model row, so the screens refetch through the tags instead of using the answer.
@@ -107,7 +109,6 @@ export const BULLETIN_AUDIENCES: BulletinAudience[] = ['STAFF', 'MEMBERS'];
 /** The backend takes any string; empty means every client type. The admin SPA connects as `web`. */
 export const BULLETIN_CLIENT_TYPES = ['', 'web', 'mobile'] as const;
 export type BulletinClientType = (typeof BULLETIN_CLIENT_TYPES)[number];
-export const STAFF_CLIENT_TYPE = 'web';
 
 /** Bulletins.BulletinView: one announce_bulletin row. `clientType` null means every client type. */
 export interface BulletinView {
@@ -138,6 +139,40 @@ export interface ConversationListFilter {
   size?: number;
 }
 
+/** GET /api/admin/conversations/summary: the queue length and this staff member's own unread conversations. */
+export interface SummaryResponse {
+  waiting: number;
+  myUnread: number;
+}
+
+/** A `queue` frame on /ws/staff (messaging's QueueLive): a support conversation entered the queue. */
+export interface QueueFrame {
+  type: 'queue';
+  conversationId: string;
+  subject: string | null;
+  memberId: number | null;
+  at: string;
+}
+/**
+ * An `activity` frame on /ws/staff and /ws/me: a message posted by someone else in a conversation this staff
+ * member joined (the content cut to a 120-character preview, empty for OFFER and IMAGE), or with `messageId`
+ * null a staff join (the members receive that one).
+ */
+export interface ActivityFrame {
+  type: 'activity';
+  conversationId: string;
+  conversationType: ConversationType;
+  announceId: string | null;
+  subject: string | null;
+  messageId: string | null;
+  seq: number;
+  senderType: SenderType;
+  senderId: number | null;
+  contentType: ContentType | null;
+  preview: string | null;
+  at: string;
+}
+
 /** Frames the server pushes on `/ws/conversations/{id}` and `/ws/staff` (messaging's LiveFrames). */
 /** messaging's MessageLive: the message as pushed, amounts in cents. */
 export interface MessageFrame {
@@ -160,6 +195,8 @@ export type ServerFrame =
   | MessageFrame
   | { type: 'status'; conversationId: string; change: 'JOINED' | 'OFFER_ACCEPTED' | 'OFFER_DECLINED' | 'CLOSED' | 'BLOCKED'; status: ConversationStatus; participantType: ParticipantType | null; participantId: number | null; at: string }
   | ({ type: 'bulletin' } & Omit<BulletinView, 'createdAt'> & { at: string })
+  | QueueFrame
+  | ActivityFrame
   | ({ type: 'ack'; action: string } & Partial<PostResult>)
   | { type: 'error'; action: string; clientMsgId?: string; status: number; code: string; detail: string }
   | { type: 'pong' };
@@ -216,6 +253,10 @@ export const supportApi = adminApi.injectEndpoints({
         ...(result?.items ?? []).map((c) => ({ type: 'Conversation' as const, id: c.id })),
       ],
     }),
+    getSummary: build.query<SummaryResponse, void>({
+      query: () => '/api/admin/conversations/summary',
+      providesTags: [{ type: 'Conversation', id: 'SUMMARY' }],
+    }),
     getConversation: build.query<ConversationView, string>({
       query: (conversationId) => `/api/conversations/${id(conversationId)}`,
       providesTags: (_r, _e, conversationId) => [{ type: 'Conversation', id: conversationId }],
@@ -231,7 +272,7 @@ export const supportApi = adminApi.injectEndpoints({
     }),
     joinConversation: build.mutation<unknown, string>({
       query: (conversationId) => ({ url: `/api/admin/conversations/${id(conversationId)}/join`, method: 'POST' }),
-      invalidatesTags: (_r, _e, conversationId) => [{ type: 'Conversation', id: conversationId }, { type: 'Conversation', id: 'LIST' }],
+      invalidatesTags: (_r, _e, conversationId) => [{ type: 'Conversation', id: conversationId }, { type: 'Conversation', id: 'LIST' }, { type: 'Conversation', id: 'SUMMARY' }],
     }),
     closeConversation: build.mutation<unknown, string>({
       query: (conversationId) => ({ url: `/api/admin/conversations/${id(conversationId)}/close`, method: 'POST' }),
@@ -254,6 +295,7 @@ export const supportApi = adminApi.injectEndpoints({
 
 export const {
   useListConversationsQuery,
+  useGetSummaryQuery,
   useGetConversationQuery,
   useLazyGetMessagesQuery,
   usePostMessageMutation,

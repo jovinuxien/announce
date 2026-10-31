@@ -7,6 +7,11 @@
     "OFFER_DECLINED": "The offer was declined."
   },
   "contactSeller": "Message the seller",
+  "desktop": {
+    "denied": "The browser refused notifications; allow them for this site to turn this on.",
+    "hint": "Shows a system notification when a message arrives while this tab is in the background.",
+    "label": "Desktop notifications"
+  },
   "inbox": {
     "contactSupport": "Contact support",
     "contactSupportHint": "Describe the problem; a support agent will join the conversation. You can keep writing in the meantime.",
@@ -60,5 +65,13 @@
     "waiting": "Waiting for a support agent to join. You can already write.",
     "with": "with member #{{id}}",
     "yourOffer": "Your offer of {{amount}} is waiting for the seller."
+  },
+  "toast": {
+    "image": "New picture",
+    "joined": "A support agent joined your conversation",
+    "member": "Member #{{id}}",
+    "offer": "New offer",
+    "support": "Support",
+    "system": "Announce"
   }
 }

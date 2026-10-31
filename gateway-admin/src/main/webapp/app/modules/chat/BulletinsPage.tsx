@@ -1,24 +1,15 @@
-import { useCallback, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Badge, Button, Card, Col, Form, ListGroup, Row, Spinner } from 'react-bootstrap';
 import { useTranslation } from 'react-i18next';
-import {
-  BULLETIN_AUDIENCES,
-  BULLETIN_CLIENT_TYPES,
-  STAFF_CLIENT_TYPE,
-  bulletinOfFrame,
-  useListBulletinsQuery,
-  usePostBulletinMutation,
-  type BulletinAudience,
-  type BulletinView,
-  type ServerFrame,
-} from 'app/shared/api/supportApi';
+import { BULLETIN_AUDIENCES, BULLETIN_CLIENT_TYPES, useListBulletinsQuery, usePostBulletinMutation, type BulletinAudience, type BulletinView } from 'app/shared/api/supportApi';
+import { useAppSelector } from 'app/shared/auth/useAuth';
+import { selectLiveBulletins, selectStaffSocket } from 'app/shared/notifications/notificationsSlice';
 import { formatDateTime } from 'app/shared/format';
 import PageHeader from 'app/shared/ui/PageHeader';
 import ProblemAlert from 'app/shared/ui/ProblemAlert';
 import LoadingBlock from 'app/shared/ui/LoadingBlock';
 import EmptyState from 'app/shared/ui/EmptyState';
 import MockBanner from 'app/modules/trade/MockBanner';
-import { useSocket } from './useSocket';
 
 export const BULLETIN_MAX_LENGTH = 1023;
 
@@ -40,7 +31,7 @@ const clientTypeKey = (value: string | null) => (value ? value : 'all');
  * Staff bulletins: a row in announce_bulletin pushed live to the connected staff dashboards of the chosen client
  * type (`/ws/staff?clientType=`). The form takes the content (first line = heading), the audience, the client
  * type and an optional expiry; the list shows the current bulletins of an audience and prepends the ones that
- * arrive live while the page is open. See doc/frontend-edges.md §14.
+ * arrived live on the shell's staff socket (app/shared/notifications). See doc/frontend-edges.md §14.
  */
 export default function BulletinsPage() {
   const { t, i18n } = useTranslation();
@@ -51,12 +42,8 @@ export default function BulletinsPage() {
   const [formAudience, setFormAudience] = useState<BulletinAudience>('STAFF');
   const [clientType, setClientType] = useState<string>('');
   const [expiresAt, setExpiresAt] = useState('');
-  const [live, setLive] = useState<BulletinView[]>([]);
-
-  const onFrame = useCallback((f: ServerFrame) => {
-    if (f.type === 'bulletin') setLive((prev) => (prev.some((b) => b.id === f.id) ? prev : [bulletinOfFrame(f), ...prev]));
-  }, []);
-  const { state: socketState } = useSocket('/ws/staff', { clientType: STAFF_CLIENT_TYPE }, onFrame);
+  const live = useAppSelector(selectLiveBulletins);
+  const socketState = useAppSelector(selectStaffSocket);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

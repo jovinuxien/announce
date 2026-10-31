@@ -168,9 +168,34 @@ export interface StatusFrame {
   participantId: number | null;
   at: string;
 }
+/**
+ * An `activity` frame on /ws/me: a message posted in one of the viewer's conversations by someone else (the
+ * conversation's type, announce and subject ride along, the content is cut to a 120-character preview, empty
+ * for OFFER and IMAGE); or, with `messageId` null and `senderType` ADMIN, staff joining a support conversation.
+ */
+export interface ActivityFrame {
+  type: 'activity';
+  conversationId: string;
+  conversationType: ConversationType;
+  announceId: string | null;
+  subject: string | null;
+  messageId: string | null;
+  seq: number;
+  senderType: SenderType;
+  senderId: number | null;
+  contentType: ContentType | null;
+  preview: string | null;
+  at: string;
+}
+/** GET /api/conversations/unread: conversations with something unread, and the unread messages in total. */
+export interface UnreadCounts {
+  conversations: number;
+  messages: number;
+}
 export type ServerFrame =
   | MessageFrame
   | StatusFrame
+  | ActivityFrame
   | ({ type: 'ack'; action: string } & Partial<PostResult>)
   | {
       type: 'error';

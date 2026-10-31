@@ -67,7 +67,8 @@
     "bulletins": "Bulletins",
     "users": "Members",
     "admins": "Administrators",
-    "roles": "Roles & permissions"
+    "roles": "Roles & permissions",
+    "queueBadge": "{{count}} waiting"
   },
   "kind": {
     "GOODS": "Goods",

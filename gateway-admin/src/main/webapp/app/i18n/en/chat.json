@@ -78,5 +78,16 @@
     "all": "Every client",
     "web": "Web",
     "mobile": "Mobile"
+  },
+  "notifications": {
+    "queue": "New support request",
+    "noSubject": "No subject",
+    "member": "Member #{{id}}",
+    "support": "Staff #{{id}}",
+    "system": "System",
+    "offer": "New offer",
+    "image": "New picture",
+    "joined": "Joined the conversation",
+    "conversation": "Conversation {{id}}"
   }
 }

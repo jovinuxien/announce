@@ -33,7 +33,9 @@
     "profile": "Profile",
     "register": "Register",
     "search": "Search",
-    "searchPlaceholder": "Search goods, jobs and events…"
+    "searchPlaceholder": "Search goods, jobs and events…",
+    "unread_one": "{{count}} unread conversation",
+    "unread_other": "{{count}} unread conversations"
   },
   "home": {
     "browseAll": "Browse all",

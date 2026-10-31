@@ -14,6 +14,7 @@ import org.linlinjava.announce.messaging.interfaces.rest.MessagingDtos.OpenConve
 import org.linlinjava.announce.messaging.interfaces.rest.MessagingDtos.PageResponse;
 import org.linlinjava.announce.messaging.interfaces.rest.MessagingDtos.PostMessageRequest;
 import org.linlinjava.announce.messaging.interfaces.rest.MessagingDtos.ReadRequest;
+import org.linlinjava.announce.messaging.interfaces.rest.MessagingDtos.UnreadResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -66,6 +67,12 @@ public class ConversationController {
                                                       @RequestParam(defaultValue = "20") int size) {
         Viewer viewer = Principals.viewer(headers);
         return queries.inbox(viewer, page, size).collectList().map(items -> new PageResponse<>(items, page, size));
+    }
+
+    /** The caller's unread counts, for the header badge; declared above {@code /{id}} so the literal path is never a conversation id. */
+    @GetMapping("/unread")
+    public Mono<UnreadResponse> unread(@RequestHeader HttpHeaders headers) {
+        return queries.unread(Principals.viewer(headers)).map(counts -> new UnreadResponse(counts.conversations(), counts.messages()));
     }
 
     @GetMapping("/{id}")

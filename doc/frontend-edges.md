@@ -67,7 +67,7 @@ self-issued tokens later behind the same `IdentityForwardingFilter`.
 | `/api/auctions/**`, `/api/orders/**`, `/api/sellers/**` | `lb://order` | member |
 | `POST /api/payments/webhook/**`, `POST /api/shipping/webhook/**` | `lb://order` | public (provider-signed; the service verifies) |
 | `/api/conversations/**` | `lb://messaging` | member |
-| `/ws/conversations/**` | `lb:ws://messaging` | member (token as `access_token` query parameter at handshake, injected as headers) |
+| `/ws/conversations/**`, `/ws/me` | `lb:ws://messaging` | member (token as `access_token` query parameter at handshake, injected as headers); `/ws/me` is the per-user notification channel (§15, 2026-10-26) |
 | everything else | SPA fallback | public |
 
 The search response is the OCS searcher JSON as is; the SPA's search module adapts it
@@ -327,6 +327,19 @@ persistent (disable it, or `systemctl --user mask`, for a real pause); while a s
 against the live database, its import flow takes the status feeds as crawl feeds (they end in `failed/`, intact) and
 its crawl imports leave `index_state` NONE, which one reindex repairs. Timers restarted after this run; the stack was
 stopped to free the ports.
+
+### 7d. Chat notifications checklist (worktree `chat-notifications`, 2026-10-26, executed 2026-10-27)
+
+What to run on the stack (`scripts/start-stack.sh`, accounts in `doc/stack-test-guide.pdf`): browser A and browser
+B signed in as two members, B on any page but the thread; A writes to B about an announce: B sees the header badge
+and a toast within a second, the title reads `(1) Announce`, the thread opens from the toast and the badge drops
+once it is read. B opens a support conversation from the inbox: the admin browser's sidebar badge goes up by one
+and a toast "New support request" appears; staff join from the queue: B gets the "support agent joined" toast; the
+member writes again: the staff toast names the member and the preview.
+
+| Step | Result |
+|---|---|
+| Manual run | **Executed 2026-10-27 03:34** on the stack started from this branch (jars of `ae3055d2`) against the live `announce_reactive_db` restored the day before. Three Chrome contexts driven by Playwright (system Chrome 131) stood in for three hand-operated windows; the script asserts the same things a person would look at. Member B (id 65, registered through `POST /auth/register` during the run) signed in, opened the listing conversation on announce 2000001 from "Message the seller", posted, and went to the home page; the seller `user123` answered from the thread: B's toast appeared 119 ms after the send with "Member #1" and the message, the header badge read 1, the title read `(1) Announce`, the toast opened the thread and the badge was gone once the thread had marked it read. `admin123` on the dashboard with a queue badge of 0: B sent a support request from the inbox and left the thread, the staff toast "New support request" appeared after 271 ms and the sidebar badge read 1; staff joined from the queue and B got "A support agent joined your conversation"; staff went back to the dashboard, B wrote again in the support thread, and the staff toast read "Member #65" with the message as preview 123 ms after the send. Thirteen of thirteen steps passed; the script and screenshots stayed in the session scratchpad (not committed). Two things to know when repeating it: `button[type="submit"]` matches the header search form before any page form in the customer SPA, and the stack's `/actuator/health` on announce-management answers 503 locally (Redis indicator), which `start-stack.sh` tolerates. |
 
 ## 8. Out of scope for the first iteration
 
@@ -730,7 +743,7 @@ edge or backend change.
 | Sketch | Backend | SPA now |
 |---|---|---|
 | conversation row with `openedBy`, `lastMessagePreview`, `staffId`, `participantIds` | `ConversationQueries.ConversationView`: `buyerId`, `subject`, `lastMessageSeq`, `lastMessageAt`, `messageCount`, `participants[{type,id,role,lastReadSeq,joinedAt}]`, `createdAt`, `closedAt`, `blockedReason`; no preview | types mirror the view; the queue shows subject, member, opened time, last activity with the count, the staff who joined |
-| status filter with "All" | one status per call, `WAITING` by default, oldest first | one status at a time, WAITING first; the page polls every 15 s (nothing pushes queue changes) |
+| status filter with "All" | one status per call, `WAITING` by default, oldest first | one status at a time, WAITING first; the page polls every 15 s and refetches at once on a `queue` frame (since 2026-10-26, below) |
 | page with `total` | `MessagingDtos.PageResponse {items, page, size}` | `Pagination` has an unknown-total mode: "Page n · k rows on this page", Next enabled while a full page came back |
 | bulletin with `title`, `clientType` ALL/WEB/MOBILE, `postedBy`, `postedAt` | `Bulletins.BulletinView {id, adminId, audience, clientType, content, expiresAt, createdAt}`; content up to 1023 chars; client type a free string, empty = every client; audience STAFF or MEMBERS | form: content (first line = heading), audience, client type every / web / mobile sent lowercase, optional expiry; list per audience, newest first |
 | join answers the list row | join, close and block answer the aggregate state (`ConversationResponse`); idempotent for a staff member already in; 409 `conversation-closed` / `conversation-blocked` | the answers are ignored, the row refetches through the query tag |
@@ -746,8 +759,22 @@ read marker is raised with a `read` frame (REST fallback) once the staff member 
 join (shown while WAITING or OPEN and not yet a participant), close, block with a reason in a modal. Bubbles:
 member left, staff right (the signed-in admin in blue as "You"), SYSTEM centred. The hook `useSocket` is a port
 of the customer SPA's `useConversationSocket` (reconnect with backoff, `unavailable` after three failures) with
-the path and query parameters as arguments; the bulletins page uses it on `/ws/staff?clientType=web` and
-prepends a `bulletin` frame of the shown audience to the list.
+the path and query parameters as arguments; the bulletins page used it on `/ws/staff?clientType=web` and
+prepended a `bulletin` frame of the shown audience to the list.
+
+**Notifications (2026-10-26, worktree `chat-notifications`).** The `/ws/staff?clientType=web` socket moved from
+the bulletins page into the shell (`useStaffSocket`, one per session) and feeds a `notifications` slice:
+`bulletin` frames (the bulletins page reads them from the slice and merges them with its list as before),
+`queue` frames (messaging pushes one for every support conversation opened) and `activity` frames (a message in
+a conversation this staff member joined). The sidebar entry "Support queue" carries the WAITING count from
+`GET /api/admin/conversations/summary` (`{waiting, myUnread}`, fetched on load, polled every minute, invalidated by
+a join) and goes up by one on a `queue` frame until the next summary sets it straight. Toasts bottom right: a
+queue item ("New support request: subject", click opens the queue where Join lives) and an activity item (sender
+and preview, click opens the conversation), except for the conversation on screen. The queue page keeps its 15 s
+poll and refetches on a `queue` frame, so a new request shows within a second. i18n `chat.notifications.*`,
+`common.nav.queueBadge` in en, da, sv. Tests: `Notifications.test.tsx` (badge from the summary, badge and toast
+on a `queue` frame, refetch of the queue, activity toast and none for the open conversation) and the bulletins
+live test rendered inside the shell.
 
 **Flags and mocks.** `chat` defaults on (`?features=trade,chat` is the way back to the defaults after a
 `?features=` reset). The chat fixtures (`app/mocks/chatFixtures.ts`) and handlers are in the real shapes with
@@ -822,7 +849,7 @@ socket is not open, the accept / decline box for the seller while an offer is op
 buyer of a listing while none is, and a notice for each `status` change (joined, offer accepted or declined,
 closed, blocked). The header links a listing conversation to its announce and names the other member or the
 support agents. `Inbox`: the member's conversations latest first (status, other member, open-offer badge, unread
-count), polled every 30 s, plus the support form. `ContactSeller`: the same button; a second click lands in the
+count), polled every 30 s and moved at once by the notification frames (below), plus the support form. `ContactSeller`: the same button; a second click lands in the
 same conversation because messaging derives the id from the announce and the buyer; 409 `buyer-is-seller` and
 404 `announce-not-found` show as problem alerts.
 
@@ -843,6 +870,23 @@ quiet retry of a not-yet-projected row), `Inbox` (order, unread, support form, e
 50 tests in 10 files (31 in 5 before). `npm run typecheck` and `npm run i18n:check` are clean (chat namespace
 rewritten in en, da, sv). Two dependency pins: `msw` 2.7.0 (2.15 pulls an ES-module dependency jest cannot load)
 and `undici` 6.21.0 (undici 7 opens a `MessagePort` at load time that keeps the jest worker alive).
+
+**Notifications (2026-10-26, worktree `chat-notifications`).** The layout opens one `/ws/me?access_token=`
+socket per signed-in session (`useMeSocket`, same reconnect and backoff as the thread socket; while it is not
+open the counts are polled every 60 s). Every `activity` frame (a message by somebody else in one of the member's
+conversations, or staff joining a support conversation) lands in a `notifications` slice: the header shows a
+badge with the unread conversation count next to the account menu and on the Messages entry, from
+`GET /api/conversations/unread` (`{conversations, messages}`, fetched when the socket opens and after every
+read marker) and bumped by the frames until the next fetch; the document title is prefixed `(n) ` while n > 0
+(the base title is a constant, never read back); a toast bottom right shows the sender and the preview (a
+generic line for an offer, a picture or a join) and opens the thread, except for the thread on screen; the
+inbox row moves at once (unread, time, a preview line) and the thread's read marker refreshes the count. The
+inbox has a "Desktop notifications" switch: the browser permission is requested on the click only, the choice
+lives in `localStorage` (`announce.desktopNotifications`), and a `Notification` is shown only while the tab is
+hidden (click focuses the tab and opens the thread). i18n `chat:toast.*`, `chat:desktop.*`,
+`common:header.unread` in en, da, sv. Tests: `Notifications.spec.tsx` (badge and title from the count endpoint,
+toast and navigation from an `activity` frame, no toast for the open thread, the generic lines and
+de-duplication, inbox row update and the opt-in).
 
 ### 15a. Checklist, executed 2026-10-11
 

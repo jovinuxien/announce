@@ -67,7 +67,8 @@
     "bulletins": "Meddelanden",
     "users": "Medlemmar",
     "admins": "Administratörer",
-    "roles": "Roller och behörigheter"
+    "roles": "Roller och behörigheter",
+    "queueBadge": "{{count}} väntar"
   },
   "kind": {
     "GOODS": "Varor",

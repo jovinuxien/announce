@@ -12,3 +12,6 @@ export const FEATURES_KEY = 'announce.features';
 
 export const SUPPORTED_LANGUAGES = ['en', 'da', 'sv'] as const;
 export type Language = (typeof SUPPORTED_LANGUAGES)[number];
+
+/** The client type the admin SPA declares on the staff channel (`/ws/staff?clientType=`); bulletins may target it. */
+export const STAFF_CLIENT_TYPE = 'web';

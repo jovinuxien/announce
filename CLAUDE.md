@@ -1076,3 +1076,304 @@ or `target/`.
   thread opens from it; a member opens a support conversation -> the
   staff sidebar badge increments and a toast appears; recorded in
   `doc/frontend-edges.md` §7.
+
+### Worktree: `category-attributes` — attribute schema per category, normalised crawled attributes, facets that follow the category (2026-10-31)
+
+- **Prerequisite:** merge `feat/listing-availability` into `announce-jo-branch`
+  first (it holds the `/listing/{id}` page where a crawled listing's
+  attributes are rendered; unmerged on 2026-10-31, as is
+  `feat/chat-notifications`), then branch off `announce-jo-branch`. Read
+  `doc/announce-management-context.md` §8, `doc/crawled-listings.md` §4 and
+  §6, `docker/cqrs/application.indexer-service.yml` (dynamic fields) and
+  `application.search-service.yml` (facet-configuration), then
+  `AnnounceDocument`, `ListingDocument`, `ListingImportService`,
+  `crawler/announce_crawler/parsing/{dba,tradera}.py`,
+  `gateway-api/.../modules/search/{Facets.tsx,searchState.ts}` and
+  `modules/post/KindForms.tsx`. Facts (survey 2026-10-31 on the live
+  `announce_reactive_db`): 3483 ACTIVE crawled rows (1290 dba, 2193
+  tradera). A dba row's `attributes` JSON holds km, fuel, brand, model,
+  gearbox, condition, model_year, seller_type with Danish values ("Benzin",
+  "Manuelt", "Privat"); a tradera row holds km, fuel, gearbox, model_year,
+  item_type with Swedish values. A local goods announce has free
+  `Attribute(name, value)` pairs typed by the seller in the wizard. All of
+  them become unlabelled `attribute_string` / `attribute_number` dynamic
+  facets in OCS, in no order, and `Facets.tsx` labels a facet through
+  `facets.field.<name>` or falls back to the raw name. `listing_category_map`
+  is EMPTY: every crawled row has `category_id` null, so the Category facet
+  never covers a crawled car; the source paths are "Cars/Private Car" (dba)
+  and "Vehicles/Cars" (tradera); the seed category Cars is 1005001 under
+  Vehicles 1005000. OCS 0.26.2 (the images in `docker/cqrs`): a facet
+  config entry has `label`, `order`, `valueOrder`, `minFacetCoverage` and
+  `filterDependencies` (string array, the facet is shown only while one of
+  those filters is active; verify the `field=value` syntax against the OCS
+  docs before relying on it), `FacetConfiguration.maxFacets` caps the
+  list; the field configuration is a yml mounted read-only and read at
+  container start (`docker-compose.yml` lines 130 and 147), so a schema
+  change is a restart plus a reindex, never a runtime call.
+- **Decisions (agreed 2026-10-31):** (1) the attribute schema is a seeded
+  table, no admin screen (can be added later on the same table); (2) one
+  schema serves three readers: the post wizard, the detail pages (local
+  and crawled) and the facet configuration; (3) attribute codes are the
+  index field names (`km`, `fuel`, `model_year`, ...), so facets and detail
+  fields agree across sources; (4) value normalisation happens once, in
+  the importer, driven by a seeded synonym table, never in the spiders or
+  the SPA; (5) the OCS ymls are generated from the seed by a script and
+  committed, the generated blocks marked, the hand-written parts kept; (6)
+  free attribute pairs stay allowed on local announces, only schema codes
+  are validated.
+- **Task:**
+  1. Schema (`db-reactive/sql/announce_table.sql`, `gen_seed_en.py`,
+     `announce_data_en.sql` / `announce_reseed_en.sql`,
+     `build_announce_reactive_db.sh`, mappers regenerated with
+     `mybatis-generator/generatorConfig.xml` + `reactify_mapper.py`):
+     `announce_category_attribute` (id, category_id, code varchar(40),
+     label_en, label_da, label_sv, type NUMBER | ENUM | TEXT | BOOLEAN,
+     unit varchar(16) nullable, enum_values json nullable, facet tinyint,
+     required tinyint, sort_order; unique (category_id, code)) and
+     `announce_attribute_synonym` (code, synonym varchar(64), value; unique
+     (code, synonym)) for "Benzin" / "Bensin" -> petrol, "Manuelt" /
+     "Manuell" -> manual, "Privat" -> private. A category inherits the
+     attributes of its ancestors. Seed: Vehicles 1005000 gets brand (TEXT,
+     facet), model (TEXT), model_year (NUMBER, facet), km (NUMBER, unit km,
+     facet); Cars 1005001 adds fuel (ENUM petrol, diesel, hybrid, electric,
+     other; facet), gearbox (ENUM manual, automatic; facet), seller_type
+     (ENUM private, dealer; facet), first_registration (TEXT);
+     Motorcycles 1005002 adds engine_cc (NUMBER, unit cc). Seed
+     `listing_category_map` with (DBA, "Cars/Private Car", 1005001) and
+     (TRADERA, "Vehicles/Cars", 1005001). `reseed_en.sh` touches the live
+     database only when the user says so.
+  2. announce-management `goods`: read-side query `CategoryAttributes`
+     (attributes of a category with inheritance, in `sort_order`);
+     `GET /api/categories/{id}/attributes` on `CategoryController`;
+     `CategoryAttributeDto` (code, labels, type, unit, enumValues, facet,
+     required) in `AnnounceApiDtos`. Rules in `AnnounceRules` for goods:
+     an attribute whose code is in the schema must parse by type
+     (`attribute-invalid`, with the code in the detail) and a required one
+     must be present at publish (`attribute-missing`); unknown names pass
+     as today. PostAnnounce / EditAnnounce validate through the query
+     (application layer), the aggregate stays schema-free.
+  3. Importer (`listing.application`): `AttributeNormaliser` applied in
+     `ListingImportService` before the content hash and the row: codes of
+     the mapped category are kept, values mapped through the synonym
+     table (case-insensitive) then typed (NUMBER keeps digits only; an
+     ENUM value outside the list is kept raw and counted in the
+     `ImportReport` as `unmapped`), `item_type` is dropped (it is already
+     `sale_type`), unknown codes ride through untouched. Category through
+     `listing_category_map` as today; `POST /api/admin/listings/reindex`
+     after the seed repairs the 3483 rows.
+  4. Index config generated: `docker/cqrs/gen_ocs_config.py` reads the
+     seed (`gen_seed_en.py` data, not the database) and rewrites a marked
+     block in both ymls: one field per facet attribute (number or string,
+     Result + Facet), one facet entry per attribute with the `label_en`,
+     the order and `filterDependencies` on `category_ids` of the owning
+     category and its descendants; the existing job and event facets get
+     `filterDependencies` on `kind` (JOB, EVENT) and the goods-only ones
+     on `kind=GOODS`; the dynamic-field negative lookahead gains the
+     generated names. The dynamic fields stay for free pairs. Document the
+     restart + reindex in the runbook.
+  5. Customer SPA (`gateway-api`): `KindForms.tsx` goods form loads
+     `GET /api/categories/{id}/attributes` for the chosen category and
+     renders typed inputs (number with unit, select for ENUM, checkbox for
+     BOOLEAN) above the free pairs, `validation.ts` mirrors the rules;
+     `AnnounceDetail.tsx` and the listing page render attributes in schema
+     order with label and unit, free pairs after; `Facets.tsx` takes
+     labels and order from the schema of the active category filter (one
+     cached call per category id) and `facets.value.<code>.<value>` i18n
+     for the enum values; `searchState.FACET_ORDER` stays the fallback.
+     i18n `en`, `da`, `sv`.
+  6. Docs: `doc/announce-management-context.md` §13 "Category attributes"
+     (tables, inheritance, validation codes, how to add an attribute:
+     seed + synonyms + `gen_ocs_config.py` + restart + reindex);
+     `doc/crawled-listings.md` §4 (normalisation) and §6 (generated
+     block); `doc/frontend-edges.md` §7 checklist entry. Session report
+     PDF.
+- **Out of scope:** admin screen for the schema, attributes for jobs and
+  events, attribute-level search relevance, more categories than the seed
+  above, Elasticsearch changes beyond the OCS yml.
+- **Acceptance:** `mvn -pl db-reactive test` and
+  `mvn -pl announce-management-api,announce-management -P '!webapp' test`
+  pass with `announce.search.mode=noop`. Tests: a car posted with
+  `model_year` "abc" is rejected `attribute-invalid`; publish without
+  `brand` is rejected `attribute-missing`; a dba fixture item with fuel
+  "Benzin" imports as `petrol` with category 1005001 and the index call
+  carries `fuel: petrol`; `item_type` is absent from the document; the
+  second import of the same item makes no index call (hash stable after
+  normalisation); `GET /api/categories/1005001/attributes` lists the
+  inherited Vehicles codes before the Cars codes. `gen_ocs_config.py` is
+  idempotent (second run changes nothing) and the checked-in ymls equal
+  its output. `npm test` and `npm run i18n:check` pass: the wizard shows
+  the car fields for Cars and none for a category without a schema; the
+  facet panel shows "Fuel" with the translated values. Manual on the
+  stack after a reindex: search Cars, the km / fuel / gearbox / model year
+  facets appear and disappear when the category filter is cleared, a dba
+  listing page shows labelled attributes with units; recorded in
+  `doc/frontend-edges.md` §7.
+
+### Worktree: `geo-distance` — coordinates on announces and listings, distance to the member (2026-10-31)
+
+- **Prerequisite:** `feat/category-attributes` merged (shares the listing
+  page and the detail DTOs). Read `Location` (goods domain),
+  `ListingImportService` (`Address.parse`, `RegionLookup`), `Profile.tsx`
+  + `UserAccounts.ProfileUpdate` (gateway-api `auth`), `AnnounceCard.tsx`
+  and `AnnounceDetail.tsx`. Facts (2026-10-31): `Location` carries
+  nullable latitude / longitude (both or none) and every one of the 50
+  local announces has null coordinates; `announce_region` is a tree
+  country (type 1) / region (2) / municipality (3), 175 rows, no
+  coordinates; crawled rows: 1290 dba rows have a city and 0 a postal code
+  (the v2 list page gives the city only, the optional detail pass gives
+  "postal city"), tradera rows have no address at all (`addressRaw` None),
+  so a tradera listing can be located to Sweden only; a member has no home
+  location (`announce_user` has none, the litemall `announce_address`
+  table is unused free text); OCS 0.26.2 has no geo field type, no
+  distance sort and no distance filter (jars checked), so distance is
+  computed in announce-management, never in search.
+- **Decisions (agreed 2026-10-31):** (1) geocode places, not addresses:
+  postal code + city + country, or city + country, resolved once through
+  Google Geocoding and cached in a table, so the whole live data set costs
+  a few hundred calls; (2) `Geocoder` is a port with a fake in tests and
+  `NoopGeocoder` when no key is configured; (3) the member keeps a home
+  place on the profile (region, city, postal code) geocoded the same way;
+  (4) the SPA sends the viewer's position (`lat`, `lon` from the home or
+  the browser) and the backend answers `distanceKm`, so the backend never
+  looks up the member and anonymous visitors can use browser geolocation;
+  (5) the map is a Google Maps embed iframe at place precision, no JS
+  library.
+- **Task:**
+  1. Schema (same files and regen as above): `announce_place` (id,
+     country_code char(2), postal_code, city, region_id, latitude,
+     longitude, status OK | NOT_FOUND, provider, geocoded_at; unique
+     (country_code, postal_code, city)); `announce_user` gains
+     `home_region_id`, `home_city`, `home_postal_code`, `home_latitude`,
+     `home_longitude`; `crawled_listing` gains `latitude`, `longitude`;
+     `announce_region` gains `latitude`, `longitude` (centroids, filled by
+     a one-off script `db-reactive/sql/geocode_regions.py` through the
+     same provider and committed in the seed).
+  2. announce-management `goods.infrastructure.geo`: `Geocoder` port
+     (`Mono<Optional<GeoPoint>> geocode(PlaceQuery)`), `GoogleGeocoder`
+     (WebClient, `components=country:DK|postal_code:..|locality:..`,
+     `announce.geo.google-api-key`, empty = `NoopGeocoder`),
+     `PlaceResolver` in `goods.application`: cache table first, provider
+     on a miss, NOT_FOUND cached too, at most one call in flight and
+     `announce.geo.max-per-minute` (default 50); region centroid as the
+     fallback when the place is unknown but the region is.
+  3. Announces: on PostAnnounce / EditAnnounce with a location without
+     coordinates the application layer resolves the place before
+     dispatch and the event carries the coordinates as today; the read
+     model keeps writing them from the event. `GeoBackfillJob`
+     (`@Scheduled`, `announce.geo.backfill.cron`, default hourly) fills
+     `announce` and `crawled_listing` rows with null coordinates in
+     batches of 200 through the resolver (read-model enrichment, no
+     command, like MarkRead). The importer resolves the place of a new or
+     changed row (country from the source: DBA = DK, TRADERA = SE).
+  4. `GET /api/places?country=DK&postalCode=2100&city=København` in
+     `goods.interfaces.rest` (member or staff) answers the place with its
+     coordinates; the customer edge calls it on profile save
+     (`ProfileUpdateRequest` gains homeRegionId, homeCity, homePostalCode;
+     `UserResponse` gains them plus homeLatitude / homeLongitude; a change
+     of the place re-resolves). Edge route next to `/api/announces/**`.
+  5. Distance: `view` and `browse` in `AnnounceApi` and `GET
+     /api/listings/{id}` accept `lat` and `lon` (optional) and answer
+     `distanceKm` (haversine, one decimal, null when either side has no
+     coordinates) on `AnnounceResponse`, `AnnounceSummaryResponse` and the
+     listing read; `AnnounceDocument` and `ListingDocument` emit
+     `latitude` / `longitude` (number, Result only, indexer yml + lookahead)
+     so cards on the search page compute the distance client-side.
+  6. Customer SPA: profile page home fields (region select from
+     `/api/regions` as the wizard, city, postal code); a "Use my location"
+     button on the search and home pages (browser geolocation, choice in
+     localStorage) for members without a home and for visitors; `useViewerPosition`
+     hook feeding `lat`/`lon` to the API calls; `AnnounceCard` shows
+     "12 km from you", `AnnounceDetail` and the listing page show the
+     distance line and the map iframe
+     (`https://www.google.com/maps/embed/v1/place?key=..&q=lat,lon`) when
+     `features.maps` is on and `announce.maps.browser-key` is served to
+     the SPA the same way the feature flags are; nothing rendered without
+     coordinates. i18n `en`, `da`, `sv`.
+  7. Docs: `doc/announce-management-context.md` §14 "Places and
+     distance"; `doc/frontend-edges.md` §3 (`/api/places`), §7 checklist;
+     `doc/stack-test-guide.pdf` / `scripts/start-stack.sh` take
+     `GOOGLE_MAPS_API_KEY` from the environment. Session report PDF.
+- **Out of scope:** distance sort or radius filter in search (OCS has no
+  geo), street-level geocoding, reverse geocoding, a JS map library,
+  delivery cost estimation.
+- **Acceptance:** `mvn -pl db-reactive test`, `mvn -pl
+  announce-management-api,announce-management -P '!webapp' test` and
+  `mvn -pl gateway-api -P '!webapp' test` pass with the fake geocoder.
+  Tests: posting an announce in "2100 København" stores the fake's
+  coordinates and a second announce in the same place makes no provider
+  call; a dba fixture row with city "Vamdrup" gets coordinates and a
+  tradera row none; `GET /api/announces/{id}?lat=55.67&lon=12.57` answers
+  `distanceKm` equal to the haversine within 0.1 km and null without
+  `lat`/`lon`; the backfill job fills null rows and skips NOT_FOUND
+  places; with no key configured nothing is called and every endpoint
+  still answers. `npm test` and `npm run i18n:check`: profile home fields
+  round-trip, card and detail show the distance, map iframe only with
+  coordinates and the flag. Manual with a real key: regions and the
+  places of the live rows geocoded (call count recorded, expected under
+  500), a dba listing page shows the map and the distance from the
+  member's home; recorded in `doc/frontend-edges.md` §7.
+
+### Worktree: `location-ranking` — location hierarchy in search and a home scope for members (2026-10-31)
+
+- **Prerequisite:** `feat/geo-distance` merged (home place on the profile,
+  coordinates in the documents). Read `doc/crawled-listings.md` §6,
+  `application.search-service.yml` (facet-configuration, scoring),
+  `searchState.ts`, `Facets.tsx` (`entryLabel`), `Home.tsx` and
+  `gen_seed_en.py` (regions). Facts (2026-10-31): the `region_id` facet
+  lists bare ids (no names) and is flat; OCS supports `category` typed
+  fields with hierarchical facets (`HierarchialFacetEntry`) and a
+  hierarchical filter matches a path and everything below it (verify in
+  the OCS docs first); the OCS search request carries filters, sort and
+  paging but no per-request boost, and the scoring configuration is
+  static (today a recency `field_value_factor`), so "the member's region
+  first" cannot be a query-time boost; a tradera row has no region, a dba
+  row has a municipality when `regionIdByCity` matched.
+- **Decisions:** (1) the location is a path "Europe/Denmark/Hovedstaden/
+  København" indexed as one OCS category field `location_path`, built
+  from `announce_region` plus continent rows (type 0) added to the seed as
+  the countries' parents; (2) the member's home becomes a default scope
+  filter the user can clear or widen, shown as a chip, never a hidden
+  boost; (3) "near you" on the home page comes from the read model by
+  region, not from search; (4) a row without a region gets the path of its
+  source country so it stays inside the country scope; (5) the delivery
+  cost estimate is NOT built here: it needs a size class on the goods and
+  carrier rates in the order module; this block records the distance-band
+  idea in `doc/order-context.md` as a follow-up.
+- **Task:**
+  1. Seed: `gen_seed_en.py` adds continent rows (type 0: Europe) and
+     re-parents Denmark and Sweden under it; `regionIdByCity`
+     (`type desc`) unaffected; check every region picker in both SPAs
+     still lists countries (they must read type 1, not pid 0).
+  2. Documents: `LocationPath` builder (`goods.application.search`) from a
+     region id up the tree, used by `AnnounceDocument` and
+     `ListingDocument`; `location_path` field type category, Result +
+     Facet, in both ymls (generated block of `gen_ocs_config.py`), the
+     hierarchical facet "Location" replaces the `region_id` facet
+     (`region_id` stays Filter), `city` facet stays.
+  3. Customer SPA: `searchState` gains `scope` (URL param `in=`, a path
+     prefix), defaulting to the member's home country path when the
+     profile has a home, else the edge setting
+     `announce.search.default-scope` (default "Europe") served like the
+     feature flags; a chip "In Denmark" with a clear control and a
+     "Narrow to my region" shortcut; the location facet renders the tree
+     with names from the path; `AnnounceCard` keeps the distance from the
+     previous block.
+  4. Home page: "Near you" section = `GET /api/announces?regionId=<home
+     municipality or region>&size=8` plus the same for listings through
+     search scoped to the home path; hidden without a home.
+  5. Docs: `doc/crawled-listings.md` §6, `doc/frontend-edges.md` §5 and §7,
+     `doc/order-context.md` follow-up paragraph "Delivery estimate by
+     distance band". Session report PDF.
+- **Out of scope:** query-time boosting, distance sort, cost estimation,
+  more continents than the seeded countries need, admin screens.
+- **Acceptance:** `mvn -pl db-reactive test` and `mvn -pl
+  announce-management-api,announce-management -P '!webapp' test` pass;
+  the path builder test gives "Europe/Denmark/Hovedstaden/København" for
+  a municipality id, "Europe/Sweden" for a tradera row without region;
+  `gen_ocs_config.py` still idempotent. `npm test` and `npm run
+  i18n:check`: the scope chip comes from the home, clearing it widens the
+  query, the location facet renders two levels, the near-you section
+  renders only with a home. Manual on the stack after a reindex: a
+  member with a home in København sees the chip, the Location facet shows
+  Denmark > Hovedstaden > København counts, widening to Europe adds the
+  tradera cars; recorded in `doc/frontend-edges.md` §7.

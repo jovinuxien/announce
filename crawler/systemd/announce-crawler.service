@@ -1,0 +1,18 @@
+# Daily crawl of dba.dk and tradera.com into the importer directory (crawler/run.sh).
+# Install as a user unit (see doc/crawled-listings.md section 11):
+#   mkdir -p ~/.config/systemd/user && cp crawler/systemd/*.service crawler/systemd/*.timer ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now announce-crawler.timer announce-recheck.timer
+#   loginctl enable-linger $USER      # timers fire without an open session
+[Unit]
+Description=announce: crawl dba.dk and tradera.com car listings
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=MAX_PAGES=10
+Environment=ANNOUNCE_LISTING_IMPORT_DIR=%h/announce_crawled_data
+# ANNOUNCE_CRAWLER_DIR: the checkout whose crawler/ runs (default the main checkout); override it in ~/.config/announce-crawler.env
+Environment=ANNOUNCE_CRAWLER_DIR=%h/shopping_apps/announce_app/announce-reactive/crawler
+EnvironmentFile=-%h/.config/announce-crawler.env
+ExecStart=/bin/bash -c 'cd "$ANNOUNCE_CRAWLER_DIR" && exec ./run.sh'
+Nice=10

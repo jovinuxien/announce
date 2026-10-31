@@ -1,6 +1,8 @@
-"""Feed URI parameters: the source prefix the importer keys on (dba, tradera) and the run stamp."""
+"""Feed URI parameters: the file prefix the importer keys on (`dba`, `tradera` for a crawl; `dba_status`,
+`tradera_status` for a recheck) and the run stamp."""
 from datetime import datetime
 
 
 def uri_params(params, spider):
-    return {**params, "source": getattr(spider, "source", spider.name), "stamp": datetime.now().strftime("%Y%m%d%H%M")}
+    prefix = getattr(spider, "feed_prefix", None) or getattr(spider, "source", spider.name)
+    return {**params, "prefix": prefix, "stamp": datetime.now().strftime("%Y%m%d%H%M")}

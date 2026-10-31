@@ -737,20 +737,26 @@ CREATE TABLE `crawled_listing` (
   `published_at` datetime DEFAULT NULL COMMENT 'publication time on the source',
   `first_seen_at` datetime NOT NULL,
   `last_seen_at` datetime NOT NULL,
-  `status` varchar(20) NOT NULL DEFAULT 'ACTIVE' COMMENT 'ACTIVE, GONE',
+  `status` varchar(20) NOT NULL DEFAULT 'ACTIVE' COMMENT 'ACTIVE (seen in a fresh feed), STALE (not seen for stale-after; the ad may well be live), GONE (verified sold, ended or removed)',
   `click_count` int(11) NOT NULL DEFAULT '0',
   `quality_grade` varchar(10) DEFAULT NULL COMMENT 'GOOD, WEAK, REJECT (ListingQuality); only GOOD and WEAK are indexed',
   `quality_issues` json DEFAULT NULL COMMENT 'list of issue codes behind the grade, e.g. ["no_published_at","image_dead"]',
   `url_checked_at` datetime DEFAULT NULL COMMENT 'last liveness check (ListingLivenessJob)',
   `url_ok` tinyint(1) DEFAULT NULL COMMENT '1 when the source url answered 2xx/3xx, 0 when 404/410 (then status is GONE); null when never checked or unreachable',
   `image_ok` tinyint(1) DEFAULT NULL COMMENT '1 when the image url answered 2xx/3xx, 0 when dead (grade downgraded); null when never checked or unreachable',
+  `index_state` varchar(16) NOT NULL DEFAULT 'NONE' COMMENT 'what the search index holds for this row: NONE, INDEXED, PENDING_INDEX, PENDING_REMOVE (ListingIndexWriter; ListingIndexReconcileJob retries PENDING_*)',
+  `indexed_at` datetime DEFAULT NULL COMMENT 'last successful index call',
+  `source_status` varchar(16) DEFAULT NULL COMMENT 'what the last status check saw on the source page: AVAILABLE, SOLD, ENDED, REMOVED (listing-status/1 feed, or the liveness probe for REMOVED)',
+  `source_checked_at` datetime DEFAULT NULL COMMENT 'time of that status check',
   `add_time` datetime DEFAULT NULL,
   `update_time` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_crawled_listing_source_external` (`source`, `external_id`),
   KEY `idx_crawled_listing_status_seen` (`status`, `last_seen_at`),
   KEY `idx_crawled_listing_source_hash` (`source`, `content_hash`),
-  KEY `idx_crawled_listing_status_checked` (`status`, `url_checked_at`)
+  KEY `idx_crawled_listing_status_checked` (`status`, `url_checked_at`),
+  KEY `idx_crawled_listing_index_state` (`index_state`),
+  KEY `idx_crawled_listing_status_source_checked` (`status`, `source_checked_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Crawled listings: snippet + link out, indexed next to the announces';
 /*!40101 SET character_set_client = @saved_cs_client */;
 

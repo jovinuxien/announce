@@ -56,8 +56,13 @@ class CrawledListingTest {
         assertThat(first.isStale(NOW.plusDays(7), grace)).isFalse();
         assertThat(first.isStale(NOW.plusDays(7).plusSeconds(1), grace)).isTrue();
 
+        CrawledListing stale = first.stale();
+        assertThat(stale.isActive()).isFalse();
+        assertThat(stale.isClickable()).as("not seen is not gone: the click-out still redirects").isTrue();
         CrawledListing gone = first.gone();
         assertThat(gone.isActive()).isFalse();
+        assertThat(gone.isClickable()).isFalse();
+        assertThat(first.indexState()).isEqualTo(IndexState.NONE);
         CrawledListing back = gone.seenAgain(item("21900", "brief"), 7, null, NOW.plusDays(9));
         assertThat(back.status()).isEqualTo(ListingStatus.ACTIVE);
         assertThat(back.firstSeenAt()).isEqualTo(NOW);
@@ -65,5 +70,42 @@ class CrawledListingTest {
         assertThat(back.price()).isEqualByComparingTo("21900");
         assertThat(back.regionId()).isEqualTo(7);
         assertThat(back.clickCount()).isZero();
+    }
+
+    @Test
+    void theCrawlTimeIsTheSeenTimeAndAnOldFeedNeverPromotes() {
+        CrawledItem base = item("22900", "brief");
+        CrawledItem crawled = new CrawledItem(base.source(), base.externalId(), base.url(), base.kind(), base.title(), base.brief(),
+                base.imageUrl(), base.price(), base.currency(), base.saleType(), base.endsAt(), base.sourceCategory(), base.attributes(),
+                base.addressRaw(), base.publishedAt(), NOW.minusHours(5));
+        assertThat(crawled.isFresh(NOW.minusDays(1))).isTrue();
+        assertThat(crawled.isFresh(NOW.minusHours(1))).isFalse();
+        assertThat(base.isFresh(NOW)).as("no crawl time: fresh").isTrue();
+
+        CrawledListing first = CrawledListing.firstSeen(crawled, null, null, NOW);
+        assertThat(first.lastSeenAt()).as("the seen time is the crawl time, not the import time").isEqualTo(NOW.minusHours(5));
+        assertThat(first.firstSeenAt()).isEqualTo(NOW.minusHours(5));
+
+        CrawledListing stale = first.stale().withIndexState(IndexState.INDEXED, NOW);
+        CrawledItem older = new CrawledItem(base.source(), base.externalId(), base.url(), base.kind(), base.title(), "newer text",
+                base.imageUrl(), new BigDecimal("20000"), base.currency(), base.saleType(), base.endsAt(), base.sourceCategory(), base.attributes(),
+                base.addressRaw(), base.publishedAt(), NOW.minusDays(3));
+        CrawledListing refreshed = stale.refreshedFromOldFeed(older, null, null);
+        assertThat(refreshed.status()).as("an old feed does not promote").isEqualTo(ListingStatus.STALE);
+        assertThat(refreshed.price()).isEqualByComparingTo("20000");
+        assertThat(refreshed.lastSeenAt()).as("and does not move the seen time backwards").isEqualTo(NOW.minusHours(5));
+        assertThat(refreshed.indexState()).isEqualTo(IndexState.INDEXED);
+        assertThat(refreshed.contentHash()).isNotEqualTo(stale.contentHash());
+
+        CrawledListing live = stale.availableAt(NOW.plusHours(1), new BigDecimal("19000"), null, null);
+        assertThat(live.status()).isEqualTo(ListingStatus.ACTIVE);
+        assertThat(live.lastSeenAt()).isEqualTo(NOW.plusHours(1));
+        assertThat(live.sourceStatus()).isEqualTo(SourceStatus.AVAILABLE);
+        assertThat(live.sourceCheckedAt()).isEqualTo(NOW.plusHours(1));
+        assertThat(live.price()).isEqualByComparingTo("19000");
+        assertThat(live.contentHash()).isEqualTo(ContentHash.of(live.toItem()));
+        assertThat(stale.priceChanged(new BigDecimal("22900"), "DKK", null)).isFalse();
+        assertThat(stale.priceChanged(new BigDecimal("22901"), null, null)).isTrue();
+        assertThat(stale.priceChanged(null, "SEK", null)).isTrue();
     }
 }

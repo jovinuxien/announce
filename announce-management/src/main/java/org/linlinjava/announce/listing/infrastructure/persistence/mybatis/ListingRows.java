@@ -10,7 +10,9 @@ import org.linlinjava.announce.listing.domain.ListingKind;
 import org.linlinjava.announce.listing.domain.ListingQuality;
 import org.linlinjava.announce.listing.domain.ListingSaleType;
 import org.linlinjava.announce.listing.domain.ListingSource;
+import org.linlinjava.announce.listing.domain.IndexState;
 import org.linlinjava.announce.listing.domain.ListingStatus;
+import org.linlinjava.announce.listing.domain.SourceStatus;
 
 import java.io.UncheckedIOException;
 import java.time.LocalDateTime;
@@ -40,7 +42,9 @@ final class ListingRows {
                 new Address(r.getAddressRaw(), r.getPostalCode(), r.getCity()), r.getRegionId(), r.getPublishedAt(),
                 r.getFirstSeenAt(), r.getLastSeenAt(), ListingStatus.valueOf(r.getStatus()),
                 r.getClickCount() == null ? 0 : r.getClickCount(), quality(r.getQualityGrade(), r.getQualityIssues()),
-                r.getUrlCheckedAt(), r.getUrlOk(), r.getImageOk());
+                r.getUrlCheckedAt(), r.getUrlOk(), r.getImageOk(),
+                r.getIndexState() == null ? IndexState.NONE : IndexState.valueOf(r.getIndexState()), r.getIndexedAt(),
+                r.getSourceStatus() == null ? null : SourceStatus.valueOf(r.getSourceStatus()), r.getSourceCheckedAt());
     }
 
     CrawledListing toRow(org.linlinjava.announce.listing.domain.CrawledListing l, LocalDateTime now) {
@@ -77,6 +81,11 @@ final class ListingRows {
         r.setUrlCheckedAt(l.urlCheckedAt());
         r.setUrlOk(l.urlOk());
         r.setImageOk(l.imageOk());
+        // the bookkeeping columns are set by their own statements; the upsert never touches them on an existing row
+        r.setIndexState(l.indexState().name());
+        r.setIndexedAt(l.indexedAt());
+        r.setSourceStatus(l.sourceStatus() == null ? null : l.sourceStatus().name());
+        r.setSourceCheckedAt(l.sourceCheckedAt());
         r.setAddTime(now);
         r.setUpdateTime(now);
         return r;

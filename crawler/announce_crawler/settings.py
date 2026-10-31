@@ -2,8 +2,9 @@
 
 Politeness is not optional here: robots.txt is obeyed, one request at a time per site, a delay between requests,
 autothrottle on top, and an honest user agent that names the bot. The feed is one JSON-lines file per spider run,
-written as `<source>_<stamp>.jsonl.part` into the importer's directory and renamed to `.jsonl` by run.sh once the
-spider has finished, so the importer never reads a half-written file.
+written as `<source>_<stamp>.jsonl.part` (a crawl) or `<source>_status_<stamp>.jsonl.part` (a recheck) into the
+importer's directory and renamed to `.jsonl` by run.sh once the spider has finished, so the importer never reads a
+half-written file.
 """
 import os
 
@@ -40,7 +41,7 @@ ITEM_PIPELINES = {
 IMPORT_DIR = os.environ.get("ANNOUNCE_LISTING_IMPORT_DIR", os.path.expanduser("~/announce_crawled_data"))
 FEED_URI_PARAMS = "announce_crawler.feeds.uri_params"
 FEEDS = {
-    f"{IMPORT_DIR}/%(source)s_%(stamp)s.jsonl.part": {
+    f"{IMPORT_DIR}/%(prefix)s_%(stamp)s.jsonl.part": {
         "format": "jsonlines",
         "encoding": "utf8",
         "store_empty": False,

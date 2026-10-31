@@ -36,6 +36,10 @@
     <result column="url_checked_at" jdbcType="TIMESTAMP" property="urlCheckedAt" />
     <result column="url_ok" jdbcType="BIT" property="urlOk" />
     <result column="image_ok" jdbcType="BIT" property="imageOk" />
+    <result column="index_state" jdbcType="VARCHAR" property="indexState" />
+    <result column="indexed_at" jdbcType="TIMESTAMP" property="indexedAt" />
+    <result column="source_status" jdbcType="VARCHAR" property="sourceStatus" />
+    <result column="source_checked_at" jdbcType="TIMESTAMP" property="sourceCheckedAt" />
     <result column="add_time" jdbcType="TIMESTAMP" property="addTime" />
     <result column="update_time" jdbcType="TIMESTAMP" property="updateTime" />
   </resultMap>
@@ -101,8 +105,8 @@
     id, `source`, external_id, url, content_hash, kind, title, brief, image_url, price, 
     currency, sale_type, ends_at, source_category, category_id, `attributes`, address_raw, 
     region_id, city, postal_code, published_at, first_seen_at, last_seen_at, `status`, 
-    click_count, quality_grade, quality_issues, url_checked_at, url_ok, image_ok, add_time, 
-    update_time
+    click_count, quality_grade, quality_issues, url_checked_at, url_ok, image_ok, index_state, 
+    indexed_at, source_status, source_checked_at, add_time, update_time
   </sql>
   <select id="selectByExample" parameterType="org.linlinjava.announce.db.domain.CrawledListingExample" resultMap="BaseResultMap">
     select
@@ -183,7 +187,9 @@
       first_seen_at, last_seen_at, `status`, 
       click_count, quality_grade, quality_issues, 
       url_checked_at, url_ok, image_ok, 
-      add_time, update_time)
+      index_state, indexed_at, source_status, 
+      source_checked_at, add_time, update_time
+      )
     values (#{id,jdbcType=VARCHAR}, #{source,jdbcType=VARCHAR}, #{externalId,jdbcType=VARCHAR}, 
       #{url,jdbcType=VARCHAR}, #{contentHash,jdbcType=CHAR}, #{kind,jdbcType=VARCHAR}, 
       #{title,jdbcType=VARCHAR}, #{brief,jdbcType=VARCHAR}, #{imageUrl,jdbcType=VARCHAR}, 
@@ -194,7 +200,9 @@
       #{firstSeenAt,jdbcType=TIMESTAMP}, #{lastSeenAt,jdbcType=TIMESTAMP}, #{status,jdbcType=VARCHAR}, 
       #{clickCount,jdbcType=INTEGER}, #{qualityGrade,jdbcType=VARCHAR}, #{qualityIssues,jdbcType=VARCHAR}, 
       #{urlCheckedAt,jdbcType=TIMESTAMP}, #{urlOk,jdbcType=BIT}, #{imageOk,jdbcType=BIT}, 
-      #{addTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP})
+      #{indexState,jdbcType=VARCHAR}, #{indexedAt,jdbcType=TIMESTAMP}, #{sourceStatus,jdbcType=VARCHAR}, 
+      #{sourceCheckedAt,jdbcType=TIMESTAMP}, #{addTime,jdbcType=TIMESTAMP}, #{updateTime,jdbcType=TIMESTAMP}
+      )
   </insert>
   <insert id="insertSelective" parameterType="org.linlinjava.announce.db.domain.CrawledListing">
     insert into crawled_listing
@@ -288,6 +296,18 @@
       </if>
       <if test="imageOk != null">
         image_ok,
+      </if>
+      <if test="indexState != null">
+        index_state,
+      </if>
+      <if test="indexedAt != null">
+        indexed_at,
+      </if>
+      <if test="sourceStatus != null">
+        source_status,
+      </if>
+      <if test="sourceCheckedAt != null">
+        source_checked_at,
       </if>
       <if test="addTime != null">
         add_time,
@@ -386,6 +406,18 @@
       </if>
       <if test="imageOk != null">
         #{imageOk,jdbcType=BIT},
+      </if>
+      <if test="indexState != null">
+        #{indexState,jdbcType=VARCHAR},
+      </if>
+      <if test="indexedAt != null">
+        #{indexedAt,jdbcType=TIMESTAMP},
+      </if>
+      <if test="sourceStatus != null">
+        #{sourceStatus,jdbcType=VARCHAR},
+      </if>
+      <if test="sourceCheckedAt != null">
+        #{sourceCheckedAt,jdbcType=TIMESTAMP},
       </if>
       <if test="addTime != null">
         #{addTime,jdbcType=TIMESTAMP},
@@ -494,6 +526,18 @@
       <if test="record.imageOk != null">
         image_ok = #{record.imageOk,jdbcType=BIT},
       </if>
+      <if test="record.indexState != null">
+        index_state = #{record.indexState,jdbcType=VARCHAR},
+      </if>
+      <if test="record.indexedAt != null">
+        indexed_at = #{record.indexedAt,jdbcType=TIMESTAMP},
+      </if>
+      <if test="record.sourceStatus != null">
+        source_status = #{record.sourceStatus,jdbcType=VARCHAR},
+      </if>
+      <if test="record.sourceCheckedAt != null">
+        source_checked_at = #{record.sourceCheckedAt,jdbcType=TIMESTAMP},
+      </if>
       <if test="record.addTime != null">
         add_time = #{record.addTime,jdbcType=TIMESTAMP},
       </if>
@@ -537,6 +581,10 @@
       url_checked_at = #{record.urlCheckedAt,jdbcType=TIMESTAMP},
       url_ok = #{record.urlOk,jdbcType=BIT},
       image_ok = #{record.imageOk,jdbcType=BIT},
+      index_state = #{record.indexState,jdbcType=VARCHAR},
+      indexed_at = #{record.indexedAt,jdbcType=TIMESTAMP},
+      source_status = #{record.sourceStatus,jdbcType=VARCHAR},
+      source_checked_at = #{record.sourceCheckedAt,jdbcType=TIMESTAMP},
       add_time = #{record.addTime,jdbcType=TIMESTAMP},
       update_time = #{record.updateTime,jdbcType=TIMESTAMP}
     <if test="_parameter != null">
@@ -633,6 +681,18 @@
       <if test="imageOk != null">
         image_ok = #{imageOk,jdbcType=BIT},
       </if>
+      <if test="indexState != null">
+        index_state = #{indexState,jdbcType=VARCHAR},
+      </if>
+      <if test="indexedAt != null">
+        indexed_at = #{indexedAt,jdbcType=TIMESTAMP},
+      </if>
+      <if test="sourceStatus != null">
+        source_status = #{sourceStatus,jdbcType=VARCHAR},
+      </if>
+      <if test="sourceCheckedAt != null">
+        source_checked_at = #{sourceCheckedAt,jdbcType=TIMESTAMP},
+      </if>
       <if test="addTime != null">
         add_time = #{addTime,jdbcType=TIMESTAMP},
       </if>
@@ -673,6 +733,10 @@
       url_checked_at = #{urlCheckedAt,jdbcType=TIMESTAMP},
       url_ok = #{urlOk,jdbcType=BIT},
       image_ok = #{imageOk,jdbcType=BIT},
+      index_state = #{indexState,jdbcType=VARCHAR},
+      indexed_at = #{indexedAt,jdbcType=TIMESTAMP},
+      source_status = #{sourceStatus,jdbcType=VARCHAR},
+      source_checked_at = #{sourceCheckedAt,jdbcType=TIMESTAMP},
       add_time = #{addTime,jdbcType=TIMESTAMP},
       update_time = #{updateTime,jdbcType=TIMESTAMP}
     where id = #{id,jdbcType=VARCHAR}
@@ -816,7 +880,7 @@
     select
     <include refid="Base_Column_List" />
     from crawled_listing
-    where `status` = 'ACTIVE'
+    where `status` in ('ACTIVE', 'STALE')
     order by url_checked_at asc, id asc
     limit #{limit}
   </select>
@@ -832,12 +896,59 @@
   </update>
   <!-- hand-written: inventory (GET /api/admin/listings/inventory) -->
   <select id="selectInventoryCounts" resultType="map">
-    select `source`, `status`, quality_grade,
+    select `source`, `status`, quality_grade, index_state, source_status,
       count(*) as total,
       sum(case when image_url is null or image_ok = 0 then 1 else 0 end) as missing_image,
       sum(case when url_ok = 0 then 1 else 0 end) as dead_link,
-      sum(case when url_checked_at is not null then 1 else 0 end) as checked
+      sum(case when url_checked_at is not null then 1 else 0 end) as checked,
+      max(source_checked_at) as last_source_check
     from crawled_listing
-    group by `source`, `status`, quality_grade
+    group by `source`, `status`, quality_grade, index_state, source_status
   </select>
+  <!-- hand-written: index bookkeeping (ListingIndexWriter, ListingIndexReconcileService) -->
+  <update id="markIndexState" parameterType="map">
+    update crawled_listing set index_state = #{state,jdbcType=VARCHAR}, update_time = #{updateTime,jdbcType=TIMESTAMP}
+    where id = #{id,jdbcType=VARCHAR}
+  </update>
+  <update id="markIndexed" parameterType="map">
+    update crawled_listing set index_state = 'INDEXED', indexed_at = #{indexedAt,jdbcType=TIMESTAMP},
+      update_time = #{indexedAt,jdbcType=TIMESTAMP}
+    where id = #{id,jdbcType=VARCHAR}
+  </update>
+  <select id="selectByIndexState" parameterType="map" resultMap="BaseResultMap">
+    select
+    <include refid="Base_Column_List" />
+    from crawled_listing
+    where index_state = #{state,jdbcType=VARCHAR}
+    order by update_time asc, id asc
+    limit #{limit}
+  </select>
+  <!-- rows that may not be shown (not ACTIVE, or a grade outside the indexable set) but whose document may still be in the index -->
+  <select id="selectHiddenWithDocument" parameterType="map" resultMap="BaseResultMap">
+    select
+    <include refid="Base_Column_List" />
+    from crawled_listing
+    where index_state in
+    <foreach collection="states" item="s" open="(" separator="," close=")">#{s,jdbcType=VARCHAR}</foreach>
+      and (`status` &lt;&gt; 'ACTIVE' or quality_grade is null or quality_grade not in
+    <foreach collection="grades" item="g" open="(" separator="," close=")">#{g,jdbcType=VARCHAR}</foreach>
+      )
+      and id &gt; #{afterId,jdbcType=VARCHAR}
+    order by id asc
+    limit #{limit}
+  </select>
+  <!-- hand-written: status feed (ListingStatusExportService, ListingStatusService) -->
+  <select id="selectForStatusCheck" parameterType="map" resultMap="BaseResultMap">
+    select
+    <include refid="Base_Column_List" />
+    from crawled_listing
+    where `source` = #{source,jdbcType=VARCHAR} and `status` in ('ACTIVE', 'STALE')
+    order by (`status` = 'STALE') desc, source_checked_at asc, id asc
+    limit #{limit}
+  </select>
+  <update id="updateSourceStatus" parameterType="map">
+    update crawled_listing set source_status = #{sourceStatus,jdbcType=VARCHAR}, source_checked_at = #{checkedAt,jdbcType=TIMESTAMP},
+      update_time = #{checkedAt,jdbcType=TIMESTAMP}
+    where id = #{id,jdbcType=VARCHAR}
+  </update>
 </mapper>

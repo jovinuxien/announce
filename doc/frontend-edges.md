@@ -61,6 +61,7 @@ self-issued tokens later behind the same `IdentityForwardingFilter`.
 | `GET /api/announces/**`, `GET /api/categories/**`, `GET /api/brands/**` | `lb://announce-management` | public |
 | `POST|PUT /api/announces/**` | `lb://announce-management` | member |
 | `GET /out/**` | `lb://announce-management` | public (302 to the source listing) |
+| `GET /api/listings/**` | `lb://announce-management` | public (one crawled listing in any status; the SPA page `/listing/{id}` reads it, `doc/crawled-listings.md` section 7) |
 | `GET /api/search` | `http://searcher:8534`, `SetPath` to the OCS search API for tenant `announce_index` (`docker/cqrs`) | public |
 | `GET /api/suggest` | `http://suggest:8536`, `SetPath` to the OCS suggest API for `announce_index` | public |
 | `/api/auctions/**`, `/api/orders/**`, `/api/sellers/**` | `lb://order` | member |
@@ -276,6 +277,56 @@ a member opens a listing conversation and messaging resolves the seller through 
 Observations: the main checkout's `gateway-api/target` jar dates from 2026-09-26, before the edge trust change,
 and answers every proxied call with 401 `service-token-invalid`; the worktree jar is the one to run. The member
 (id 61) and the conversation were kept; their events live in the development store.
+
+### 7c. Listing availability checklist, executed 2026-10-25
+
+Setup: `scripts/start-stack.sh` from the `listing-availability` worktree (docker/cqrs started by the script, live
+MySQL upgraded with `db-reactive/sql/migrations/2026-10-25_listing_availability.sql`: 590 age-only GONE rows became
+STALE, 103 rows the probe had found dead stayed GONE as REMOVED), `announce.search.mode=ocs`, the crawler venv on
+anaconda Python 3.9. The script printed the new warning: "newest crawl feed tradera_202610172301.jsonl is older than
+max-feed-age (1 day)". The check of the worktree `listing-availability` block:
+
+| Step | Result |
+|---|---|
+| Inventory before the crawl (admin edge, super token) | DBA active 0 / stale 190 / gone 103, TRADERA active 0 / stale 400; every row `index_state` NONE, `indexGap` 0; search facet `source` empty for dba and tradera |
+| `crawler/run.sh` (5 pages each) | `dba_202610251954.jsonl` 238 items, `tradera_202610251954.jsonl` 400 items; the flow imported them within a minute: DBA 238 inserted, 238 GOOD, 238 indexed; TRADERA 400 inserted, 400 WEAK (`no_brief`: tradera had renamed its attribute spans since 2026-10-17; selector fixed, see `doc/crawled-listings.md` section 11), 400 indexed |
+| `POST /api/admin/listings/reindex` | `{removed: 693, indexed: 638, failed: 0}` in 29 s: the documents of the pre-migration STALE and GONE rows left the index, the 638 ACTIVE rows were pushed again |
+| Inventory after | DBA indexable 238 = indexed 238, TRADERA 400 = 400, `indexGap` 0 both; search facet `tradera 400, dba 238, local 27`; Elasticsearch document count 6689 |
+| Customer SPA `/search?source=dba` (headless Chrome) | every card links to `/listing/dba-…`, no `/out/` link on the page |
+| `/listing/dba-25739601` | heading "Toyota Corolla Verso", badge `dba.dk`, attributes Mileage / Model year / Fuel / Brand, button "Open at dba.dk" with `href=/out/dba-25739601` and `target=_blank`; no gone or stale note |
+| "Open at dba.dk" | `GET /out/dba-25739601` 302 to `https://www.dba.dk/mobility/item/25739601`; that page answers 200 with the live ad (no SOLGT marker) |
+| `POST /api/admin/listings/recheck-export` | `{DBA: 200, TRADERA: 200}`; `recheck/dba.urls` starts with the STALE rows (item 12184677 first, the one the survey found live) |
+| `crawler/run.sh status` | 200 + 200 pages in about 10 minutes; dba 197×200 + 4×404 (AVAILABLE 168, SOLD 28, REMOVED 4), tradera 45 redirects to the category page (AVAILABLE 157, SOLD 21, ENDED 6, REMOVED 16) |
+| Status feeds applied by the flow | DBA `reactivated 158, priceChanged 39, indexed 158`; TRADERA `reactivated 157, priceChanged 12, indexed 157`; inventory `sourceStatuses` DBA AVAILABLE 168 / SOLD 29 / REMOVED 107, TRADERA AVAILABLE 157 / SOLD 21 / ENDED 6 / REMOVED 16; `indexGap` 0 both |
+| Row made GONE by hand (`dba-22807608`, `source_status` SOLD) + `POST /api/admin/listings/reconcile` | `{hiddenRemoved: 1}`; `GET /out/dba-22807608` 410; the document is gone from Elasticsearch (404) while a live row's is there (200); `/listing/dba-22807608` shows "This ad is no longer available at its source … It has been sold." with "Back to similar ads" to `/search?kind=GOODS` (no category mapped) and no "Open at" button |
+| Tradera re-crawl with the fixed selector | `tradera_202610252012.jsonl`: 12 inserted, 387 updated, 378 GOOD, 21 WEAK, 399 indexed; end state DBA active 395 (393 GOOD), TRADERA active 569 (528 GOOD), `indexGap` 0, search facet `tradera 569, dba 395, local 27` |
+| systemd user timers | `announce-crawler.timer` (05:00) and `announce-recheck.timer` (every 6 h at :30) enabled, linger on; `~/.config/announce-crawler.env` points at the worktree until the merge |
+
+Observations: the search facet lagged the table by a few seconds while an import was running (the indexer commits in
+bulk); timestamps from the spiders (`crawledAt`, `checkedAt`) are UTC and are stored as-is next to the service's
+local times, an hour of slack the two-day staleness clock does not notice. The stack was left running.
+
+**Addendum, rerun 2026-10-27 after the database restore.** The live `announce_reactive_db` was dropped by another
+worktree session on 2026-10-25 22:15 (the bootstrap `announce_reactive_db.sql` starts with `DROP DATABASE`) and
+replayed from the MySQL binary log on 2026-10-26 (`~/.announce-stack/restore-announce_reactive_db-2026-10-25.sh`).
+The listing tables came back as left: 1343 rows, 962 ACTIVE all `INDEXED`, 200 STALE, 181 GONE, the migration
+columns and keys present. In between the machine rebooted and the two timers, which are `Persistent=true`, ran their
+catch-up passes (crawl feeds at 19:13, status feeds at 19:19 and 00:31); the other worktree's stack, running the
+listing code from before this branch, imported `dba_202610261913.jsonl` (445 rows inserted and indexed without
+bookkeeping, so `index_state` NONE) and rejected the status feeds into `failed/`. Rerun from this worktree at 03:06:
+
+| Step | Result |
+|---|---|
+| Flow after the restart (feeds returned from `hold/` and `failed/`, one file per poll) | `dba_status_202610261913`: seen 200, available 163, sold 30, removed 7, reactivated 1, priceChanged 5, indexed 6, documentsRemoved 4; `dba_status_202610270031`: 161 / 31 / 8, documentsRemoved 2; `tradera_202610261913.jsonl`: 800 inserted (785 GOOD, 15 WEAK), 800 indexed; `tradera_status_202610261919`: available 150, sold 25, ended 6, removed 19, priceChanged 4, documentsRemoved 7; `tradera_status_202610270037`: same counts, nothing left to change |
+| `POST /api/admin/listings/reindex` | `{removed: 5, indexed: 2189, failed: 0}` in 47 s: the 445 rows indexed without bookkeeping are `INDEXED`, the GONE rows that still claimed a document lost it |
+| Inventory after | DBA active 827 = indexed 827, TRADERA active 1362 = indexed 1362, `indexGap` 0 both; search facet `tradera 1362, dba 827, local 27` (2216 matches) |
+| Spot checks through the customer edge | `/api/listings/tradera-757877729` ACTIVE, GOOD, `/out` 302 to the tradera ad; `/api/listings/dba-25928764` GONE / SOLD from the 00:31 status feed, `/out` 410 |
+
+Lessons: a timer stopped with `systemctl --user stop` is back at the next login because the unit is enabled and
+persistent (disable it, or `systemctl --user mask`, for a real pause); while a stack without this branch's code runs
+against the live database, its import flow takes the status feeds as crawl feeds (they end in `failed/`, intact) and
+its crawl imports leave `index_state` NONE, which one reindex repairs. Timers restarted after this run; the stack was
+stopped to free the ports.
 
 ## 8. Out of scope for the first iteration
 

@@ -30,7 +30,7 @@ spring:
             - id: announce-management
               uri: ${announce.routes.announce-management:lb://announce-management}
               predicates:
-                - Path=/api/announces/**,/api/categories/**,/api/brands/**
+                - Path=/api/announces/**,/api/categories/**,/api/brands/**,/api/listings/**
               metadata:
                 serviceToken: true
             # click-out of a crawled listing: 302 to the source page

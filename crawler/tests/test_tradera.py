@@ -56,3 +56,22 @@ def test_spider_pages_and_caps():
     spider = TraderaCarsSpider(max_pages="3")
     out = list(spider.parse_list(response("tradera_list.html", tradera.list_url(1)), page=1))
     assert [o.url for o in out if hasattr(o, "url")] == [tradera.list_url(2)]
+
+
+def test_card_attributes_survive_the_2026_10_25_class_rename(now):
+    """Live card of 2026-10-25: the attribute spans carry class "VOdMwW_attribute" (one underscore), the dividers "VOdMwW_divider"."""
+    from scrapy.http import HtmlResponse
+    body = (
+        '<html><body><div data-item-card-id="757667704" data-item-type="ContactOnly">'
+        '<a data-testid="item-card-image" href="/item/1001/757667704/volvo-xc60" title="Volvo XC60"></a>'
+        '<picture><source srcset="https://img.tradera.net/medium-fit/1/a.jpg 1x"/></picture>'
+        '<span class="font-weight-normal VOdMwW_attribute">2024</span><span class="VOdMwW_divider">|</span>'
+        '<span class="font-weight-normal VOdMwW_attribute">954 mil</span><span class="VOdMwW_divider">|</span>'
+        '<span class="font-weight-normal VOdMwW_attribute">Diesel</span>'
+        '<span id="x-time" class="ml-auto">Inkom 6 min sedan</span>'
+        '<span data-testid="price">288 700 kr</span></div></body></html>'
+    )
+    item = tradera.parse_list(HtmlResponse(url=tradera.list_url(), body=body.encode(), encoding="utf-8"), now)[0]
+    assert item["brief"] == "2024 · 954 mil · Diesel"
+    assert item["attributes"] == {"item_type": "ContactOnly", "model_year": "2024", "km": 9540, "fuel": "Diesel"}
+    assert item["price"] == 288700

@@ -73,7 +73,7 @@ function domainOf(url?: string): string {
   }
 }
 
-/** One result card. A crawled listing (source != local) links out through /out/{id} in a new tab. */
+/** One result card. A crawled listing (source != local) opens the SPA page /listing/{id}, which holds the click-out through /out/{id}. */
 export default function AnnounceCard({ item }: { item: CardModel }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -134,9 +134,9 @@ export default function AnnounceCard({ item }: { item: CardModel }) {
         </Badge>
       )}
       {external ? (
-        <a href={`/out/${encodeURIComponent(item.id)}`} target="_blank" rel="noopener noreferrer nofollow" className="text-reset text-decoration-none">
+        <Link to={`/listing/${encodeURIComponent(item.id)}`} className="text-reset text-decoration-none">
           {body}
-        </a>
+        </Link>
       ) : (
         <Link to={`/announce/${encodeURIComponent(item.id)}`} className="text-reset text-decoration-none">
           {body}

@@ -9,6 +9,7 @@ import enMy from './locales/en/my.json';
 import enTrade from './locales/en/trade.json';
 import enChat from './locales/en/chat.json';
 import enErrors from './locales/en/errors.json';
+import enListing from './locales/en/listing.json';
 import daCommon from './locales/da/common.json';
 import daAuth from './locales/da/auth.json';
 import daSearch from './locales/da/search.json';
@@ -18,6 +19,7 @@ import daMy from './locales/da/my.json';
 import daTrade from './locales/da/trade.json';
 import daChat from './locales/da/chat.json';
 import daErrors from './locales/da/errors.json';
+import daListing from './locales/da/listing.json';
 import svCommon from './locales/sv/common.json';
 import svAuth from './locales/sv/auth.json';
 import svSearch from './locales/sv/search.json';
@@ -27,16 +29,17 @@ import svMy from './locales/sv/my.json';
 import svTrade from './locales/sv/trade.json';
 import svChat from './locales/sv/chat.json';
 import svErrors from './locales/sv/errors.json';
+import svListing from './locales/sv/listing.json';
 
 export const LANGUAGES = ['en', 'da', 'sv'] as const;
 export type Language = (typeof LANGUAGES)[number];
-export const NAMESPACES = ['common', 'auth', 'search', 'announce', 'post', 'my', 'trade', 'chat', 'errors'] as const;
+export const NAMESPACES = ['common', 'auth', 'search', 'announce', 'post', 'my', 'trade', 'chat', 'errors', 'listing'] as const;
 const LANG_KEY = 'announceLang';
 
 export const resources = {
-  en: { common: enCommon, auth: enAuth, search: enSearch, announce: enAnnounce, post: enPost, my: enMy, trade: enTrade, chat: enChat, errors: enErrors },
-  da: { common: daCommon, auth: daAuth, search: daSearch, announce: daAnnounce, post: daPost, my: daMy, trade: daTrade, chat: daChat, errors: daErrors },
-  sv: { common: svCommon, auth: svAuth, search: svSearch, announce: svAnnounce, post: svPost, my: svMy, trade: svTrade, chat: svChat, errors: svErrors },
+  en: { common: enCommon, auth: enAuth, search: enSearch, announce: enAnnounce, post: enPost, my: enMy, trade: enTrade, chat: enChat, errors: enErrors, listing: enListing },
+  da: { common: daCommon, auth: daAuth, search: daSearch, announce: daAnnounce, post: daPost, my: daMy, trade: daTrade, chat: daChat, errors: daErrors, listing: daListing },
+  sv: { common: svCommon, auth: svAuth, search: svSearch, announce: svAnnounce, post: svPost, my: svMy, trade: svTrade, chat: svChat, errors: svErrors, listing: svListing },
 };
 
 export function detectLanguage(): Language {

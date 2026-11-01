@@ -1377,3 +1377,137 @@ or `target/`.
   member with a home in København sees the chip, the Location facet shows
   Denmark > Hovedstaden > København counts, widening to Europe adds the
   tradera cars; recorded in `doc/frontend-edges.md` §7.
+
+### Worktree: `service-descriptors-2` — descriptors for order-api and messaging-api (2026-11-01)
+
+- **Prerequisite:** nothing in flight; branch off `announce-jo-branch`. Read
+  `doc/cqrs-reactive.md` §4 "Implementing the descriptor", then
+  `announce-management-api/.../AnnounceApi`, `AnnounceApiDtos`,
+  `announce-management/.../rest/{CallerContextFilter,Callers,announce/
+  AnnounceApiMapper,announce/AnnounceController}` and
+  `AnnounceApiRoundTripTest` (the model), then the controllers of
+  `order` (`AuctionController`, `OrderController`, `PaymentController`,
+  `ShipmentController`) and `messaging` (`ConversationController`,
+  `AdminMessagingController`, `Principals`). Facts (survey 2026-11-01):
+  `order-api` holds 27 `*V1` events and `OrderTopics`, `messaging-api`
+  holds two events and no topics class (`messaging.v1` is spelled as
+  `OrderTopics.MESSAGING_V1`, in the consumer's module); neither has an
+  `@HttpExchange` interface. No service calls order or messaging over
+  HTTP today; the only Java clients in the repo are messaging ->
+  `AnnounceApi` and announce-management -> `OcsIndexerApi`. The order
+  controllers answer db-reactive rows (`AnnounceAuction` 30 getters,
+  `AnnounceBid`, `AnnounceOrder` 38, `AnnouncePayment`, `AnnounceShipment`,
+  `AnnounceSellerAccount`) and aggregate state (`Auction`, `Order`) and
+  resolve the caller with the framework `Callers(HttpHeaders)` directly
+  (17 `member`, 12 `staff` calls, no per-context helper); messaging
+  answers records from `ConversationQueries` (`ConversationView`,
+  `MessageView`, `ParticipantView` with the domain enum
+  `ParticipantType`, `OfferView`) and `MessagingDtos` (`PageResponse`
+  without total, `UnreadResponse`, `SummaryResponse`) through
+  `Principals(HttpHeaders)`. Both SPAs type these JSON shapes by hand
+  (`gateway-api/.../shared/api/{tradeApi,chatApi}.ts`,
+  `gateway-admin/.../shared/api/{auctionsApi,ordersApi,supportApi}.ts`),
+  so the field names are a contract. `AdminMessagingController` and
+  `ConversationController` carry a class-level `@RequestMapping`; the
+  order controllers map full paths per method. The edge routes
+  (`/api/auctions/**`, `/api/orders/**`, `/api/sellers/**`,
+  `/api/conversations/**`) exist and need no change.
+- **Decisions (proposed):** (1) read slice only, as for announce: the
+  member and public GETs go on the descriptors, every write and every
+  `/api/admin/**` route keeps its own mapping and its `HttpHeaders`
+  caller. (2) Api records keep today's JSON field names exactly (the
+  SPAs stay untouched); rows and aggregate state never cross into an
+  api module (`-api` depends on `cqrs-reactive` only), so each context
+  gets a mapper next to its controller, and the admin routes answer
+  through the same mapper so one shape exists per table. (3) The caller
+  filter moves into the framework: `cqrs-reactive` `security` gains
+  `CallerContextFilter` (ordered right after `ServiceTokenWebFilter`,
+  registered by `ServiceTokenAutoConfiguration`) and context-reading
+  overloads `Callers.member()`, `viewer()`, `staff(permission)` returning
+  `Mono`; announce-management's `goods.interfaces.rest.Callers` and
+  `CallerContextFilter` become thin delegates. This revisits decision 6
+  of the `service-descriptor` block because a third copy would be the
+  third duplicate; alternative if refused: copy the filter into order
+  and messaging as announce has it. (4) Member-scoped reads on a
+  descriptor keep their semantics: a client call without identity is
+  refused 401 `no-principal` as today (the client sees
+  `WebClientResponseException.Unauthorized`); only `AuctionApi.view` is
+  public. (5) `messaging-api` gains `MessagingTopics.MESSAGING_V1`;
+  `OrderTopics.MESSAGING_V1` is deprecated and delegates. (6) The
+  `PageResponse` records stay per module (messaging's has no `total`);
+  no shared page type.
+- **Task:**
+  1. Framework (`cqrs-reactive` `security`): `CallerContextFilter`
+     (`Resolution` of the identity headers into the Reactor context under
+     one key, parse failures stored and raised when read) and the `Mono`
+     overloads on `Callers`; `ServiceTokenAutoConfiguration` registers the
+     filter; unit tests for the overloads (member, visitor, staff with
+     and without permission, malformed header raised on read, missing
+     filter = `IllegalStateException`). announce-management delegates to
+     it and `AnnounceApiRoundTripTest` still passes.
+  2. order-api, package `org.linlinjava.announce.order.api`:
+     `AuctionApi` (`@HttpExchange("/api/auctions")`, `@GetExchange("/
+     {announceId}") Mono<AuctionResponse> view`) with `AuctionApiDtos`
+     (`AuctionResponse(auction, bids)`, `AuctionDto`, `BidDto`);
+     `OrderApi` (`@HttpExchange("/api/orders")`: `view(id)`,
+     `list(role, page, size)` as `Flux<OrderDto>` with the controller's
+     defaults) with `OrderApiDtos`; `PaymentApi` (`@HttpExchange` with
+     full method paths: `GET /api/orders/{id}/payment`,
+     `GET /api/sellers/me/account`) with `PaymentDto`,
+     `SellerAccountDto`; `ShipmentApi` (`GET /api/orders/{id}/shipment`)
+     with `ShipmentDto`. Every `@PathVariable` / `@RequestParam` named
+     explicitly. Status columns as api enums (`AuctionStatusV1`,
+     `BidStatusV1`, `OrderStatusV1`, `PaymentStatusV1`,
+     `ShipmentStatusV1`) string-serialised with the row's values;
+     `BigDecimal` money as today.
+  3. order: `AuctionApiMapper`, `OrderApiMapper`, `PaymentApiMapper`,
+     `ShipmentApiMapper` next to their controllers; each controller
+     `implements` its descriptor, drops `@GetMapping` on the implemented
+     methods, keeps `@PostMapping` / `@DeleteMapping` on the writes and
+     every admin route; member reads use `Callers.member()` from the
+     context. The ArchUnit root-isolation test stays green (each root
+     imports only its own descriptor).
+  4. messaging-api, package `org.linlinjava.announce.messaging.api`:
+     `MessagingApi` (`@HttpExchange("/api/conversations")`: `inbox(page,
+     size)`, `unread()`, `view(id)`, `messages(id, after, limit)`) with
+     `MessagingApiDtos` (`ConversationDto`, `MessageDto`,
+     `ParticipantDto` with `ParticipantTypeV1`, `OfferDto`,
+     `PageResponse` without total, `UnreadResponse`) and
+     `MessagingTopics`. messaging: `ConversationController implements
+     MessagingApi` (class-level `@RequestMapping` dropped, writes keep
+     `@PostMapping("/{id}/...")`, `/unread` declared before `/{id}` as
+     today); `ConversationQueries` keeps its records, a
+     `MessagingApiMapper` converts; `AdminMessagingController` answers
+     the same DTOs and keeps its `@RequestMapping("/api/admin")`;
+     `Principals` gains `viewer()` / `user()` / `staff(permission)` Mono
+     overloads over the framework; the WebSocket handshakes stay on
+     headers.
+  5. Round-trip tests: `AuctionApiRoundTripTest` and
+     `OrderApiRoundTripTest` (order), `MessagingApiRoundTripTest`
+     (messaging), each a `@WebFluxTest` with `HttpHandlerConnector`,
+     service token on, `cqrs.api.clients.<id>.base-url` pinned, services
+     mocked; a test-only `WebFilter` that stamps `X-User-Id` /
+     `X-User-Type=MEMBER` on every request stands in for the edge for
+     the member reads. Each asserts: the client's JSON equals the
+     controller's direct body; unknown id is `NotFound` client side;
+     without the stamp a member read is `Unauthorized`; without the
+     service token every call is refused.
+  6. Docs: `doc/cqrs-reactive.md` §4 lists the five descriptors and the
+     framework filter; `doc/order-context.md` §8 and
+     `doc/messaging-context.md` §4 record the api module layout and the
+     "JSON unchanged" rule; session report PDF in `doc/`.
+- **Out of scope:** writes on any descriptor, admin routes on the context
+  filter, WebSocket handshakes, gateway and SPA changes (the JSON does
+  not change), DTO versioning beyond the `V1` enums, a shared page type.
+- **Acceptance:** `mvn -pl cqrs-reactive,cqrs-reactive-test test`,
+  `mvn -pl announce-management-api,announce-management -P '!webapp'
+  test`, `mvn -pl order-api,order -P '!webapp' test` and
+  `mvn -pl messaging-api,messaging test` pass (Testcontainers + live
+  MySQL as today). `OrderModuleEndToEndTest` and `MessagingEndToEndTest`
+  pass unchanged, which proves the JSON contract held; `npm test` in
+  both SPAs passes without edits. The three round-trip tests pass; a
+  `grep` finds no `@RequestMapping` on `ConversationController` and no
+  `HttpHeaders` parameter on any descriptor method; no `-api` module
+  depends on `db-reactive`. Manual: with the stack up, the customer SPA
+  auction panel, orders list and inbox render as before; recorded in
+  `doc/frontend-edges.md` §7.

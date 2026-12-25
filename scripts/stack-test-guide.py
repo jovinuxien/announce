@@ -187,13 +187,46 @@ s.append(steps([
 s.append(p('4.4 Trade (order module, fake payment and carrier)', H3))
 s.append(steps([
     'Fixed price: as the buyer open a FIXED_PRICE announce and request to buy; the seller accepts from "Orders"; the order is AGREED. '
-    'Auction: publish an AUCTION announce; the order module opens the auction from %s; the buyer bids from the auction panel; a bid from the seller or below the increment is refused.' % c('announce.v1'),
+    'Auction: publish an AUCTION announce; the order module opens the auction from %s; the buyer bids from the auction panel; a bid from the seller or below the increment is refused. The full multi-bidder run is 4.4a.' % c('announce.v1'),
     'Payment and shipping use fake providers. The webhooks %s and %s take the provider event as JSON with an HMAC-SHA256 hex signature of the raw body in %s '
     '(secrets %s and %s in the order configuration). The exact bodies and the full state machine are in %s and %s.'
     % (c('POST /api/payments/webhook/fake'), c('POST /api/shipping/webhook/fake'), c('X-Fake-Signature'), c('payment.fake.secret'),
        c('shipping.fake.secret'), c('doc/order-context.md'), c('doc/customer-trade-wiring-report.pdf')),
     'After the payment webhook the order is PAID and announce-management marks the announce SOLD (subscriber on %s). After carrier delivery and the grace period the payout is released and the order SETTLED. The "Orders" screen of both members and the admin "Orders" and "Payouts" lists follow along.' % c('order.v1'),
 ]))
+
+s.append(p('4.4a Auction with several bidders (order module, fake payment)', H3))
+s.append(p('You need three members in three browser sessions, for example one normal window and two private windows. The seller can be %s. '
+           'For bidders, the test members %s and %s exist with password %s, or register two new ones at %s.'
+           % (c('user123'), c('sdcheck1792845801'), c('exp21792849879'), c('Descriptor-2026'), c('/register'))))
+s.append(steps([
+    '<b>Seller sets up payouts first.</b> Log in as the seller, open Profile (%s) and click "Set up payouts" in the Payouts card. The fake provider '
+    'verifies at once. This step must come before publishing: the order module refuses to open an auction for a seller without an enabled payout '
+    'account (%s), and nothing retries later, so an auction announce published before this step never opens.' % (c('/me'), c('seller-not-payable')),
+    '<b>Seller posts the announce.</b> Post, kind Goods, sale type AUCTION, a start price. Leave the auction start empty so bidding opens at publish, '
+    'or set a start a few minutes ahead to see the "starts at" state. Set the end 15 to 30 minutes ahead so the close happens while you watch. '
+    'Publish. Within a few seconds the order module opens the auction from %s and the announce page shows the auction panel.' % c('announce.v1'),
+    '<b>Bidders bid.</b> Each bidder opens the announce page. The panel shows the current price, the increment, the minimum next bid and refreshes '
+    'every 15 seconds. Bidder A bids the minimum. Bidder B outbids. A bidder can also send a maximum amount for proxy bidding, and the retract '
+    'link withdraws a standing bid. A bid in the last two minutes extends the end by two minutes.',
+    '<b>Rules to try on purpose.</b> The seller bidding gets %s. A bid under the minimum gets %s. A bid before the start gets %s. A bid after the '
+    'end gets %s.' % (c('seller-cannot-bid'), c('bid-below-minimum'), c('auction-not-started'), c('auction-ended')),
+    '<b>Close.</b> The closing job runs every minute. At the end time the auction closes, the winner gets an order in AGREED at the winning '
+    'amount, and a payment intent is created automatically. Both the winner and the seller see it under Orders.',
+    '<b>Pay with the fake provider.</b> There is no pay button. Simulate the provider webhook with the order id from the Orders page (command '
+    'below). The order turns PAID and the announce is marked SOLD. Sending the same event id twice is ignored. The shipping side works the same '
+    'way with %s and the secret %s after the seller requests a shipment from the order page.'
+    % (c('/api/shipping/webhook/fake'), c('fake-carrier-secret')),
+    '<b>Watch from the admin side.</b> The admin SPA lists auctions with their bids, orders and payouts under the trade screens. The event store '
+    'UI shows every event on %s and %s.' % (c('/auction/{announceId}'), c('/order/{orderId}')),
+]))
+s.append(code('BODY=\'{"providerEventId":"evt-1","kind":"CONFIRMED","orderId":"<order id>","ref":"pi_fake_1"}\'\n'
+              'SIG=$(printf \'%s\' "$BODY" | openssl dgst -sha256 -hmac fake-webhook-secret | awk \'{print $NF}\')\n'
+              'curl -i -X POST http://localhost:8090/api/payments/webhook/fake \\\n'
+              '  -H \'Content-Type: application/json\' -H "X-Fake-Signature: $SIG" -d "$BODY"'))
+s.append(p('Timing settings live in the order module\'s configuration: increment 10 DKK (%s), auto-extend 120 seconds (%s), closing job every '
+           'minute, pay window 48 hours after AGREED. A short end time when posting is the quickest way to see the close.'
+           % (c('auction.default-increment-cents'), c('auction.default-auto-extend-sec')), NOTE))
 
 s.append(p('4.5 Staff (admin edge)', H3))
 s.append(steps([

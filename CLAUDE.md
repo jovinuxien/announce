@@ -1511,3 +1511,194 @@ or `target/`.
   depends on `db-reactive`. Manual: with the stack up, the customer SPA
   auction panel, orders list and inbox render as before; recorded in
   `doc/frontend-edges.md` §7.
+
+### Worktree: `country-scope` — one marketplace per country: Denmark, Sweden, Cameroon (2026-12-25)
+
+- **Prerequisite:** `feat/location-ranking` merged (it brings `location_path`,
+  the continent rows and the scope chip; this block makes the country the
+  default scope for everybody and organises the crawl by country), which in
+  turn needs `category-attributes` and `geo-distance`. Read
+  `doc/crawled-listings.md` §3, §6 and §11, `ListingSource`,
+  `ListingImportFlow` (file patterns), `crawler/run.sh`,
+  `crawler/systemd/*`, `Money`, `AnnounceMessaging.toPublished`,
+  `OrderProperties`, `gateway-api/.../config/features.ts`,
+  `shared/util/money.ts` and `gen_seed_en.py` (regions). Facts (survey
+  2026-12-25): nothing in the system knows a country as such. `ListingSource`
+  is an enum with two constants (DBA "dba.dk" DKK, TRADERA "tradera.com"
+  SEK) that hard-codes domain, currency, item url pattern and image hosts;
+  the country of a crawled row is implied by its source. The import flow
+  accepts `^(dba|tradera)_...` only. A local announce has no currency: the
+  site trades in one (`announce.currency: DKK` in announce-management,
+  `order.currency: DKK` in order; `Money` is an amount with two decimals,
+  `AnnouncePublishedV1.currency` is filled from the config), and the SPA
+  guesses the currency from the UI language (`money.ts`: da -> DKK, sv ->
+  SEK, en -> DKK). `announce_region` holds Denmark (id 1, 5 regions, 98
+  municipalities) and Sweden (id 200, 21 counties and their
+  municipalities), nothing else. Both SPAs speak `en`, `da`, `sv`. A
+  visitor without an account gets no location scope at all. The crawler
+  has four spiders (`dba_cars`, `tradera_cars` and their status spiders)
+  and two systemd timers on the machine's local time. No classifieds site
+  of Cameroon has been surveyed yet: the candidates named in step 5 are
+  unverified.
+- **Decisions (proposed):** (1) "worldwide" means one marketplace per
+  country, many countries: the country is a default scope the visitor can
+  see and change, never a hidden ranking (OCS has no per-request boost).
+  (2) A country is data: table `announce_country`, every ISO country
+  seeded, three active (DK, SE, CM); activating one is a seed change plus
+  its regions, never code. (3) The visitor's country is resolved at the
+  customer edge, in this order: the picker's cookie, the member's home
+  country, a proxy header, a GeoIP database when configured, the
+  `Accept-Language` region, the configured default; an inactive country
+  falls back to the default and the picker says so. (4) An announce
+  belongs to the country of its location (root of its region), not to the
+  country of the visitor who posts it. (5) Currency belongs to the
+  announce: `Money` carries it, the country gives the default, events
+  carry it; the config value stays as the fallback for events written
+  before this block. (6) A crawl source is data too: table
+  `listing_source` replaces the fields of the enum; a new site is one
+  row, one spider, one status spider and their fixtures. (7) Trade
+  (auction, order, payment, shipping) is switched per country
+  (`trade_enabled`): on for DK and SE, off for CM, where a deal is agreed
+  in the chat; mobile money is a later block. (8) French joins the UI
+  languages (Cameroon is French and English); content is not translated.
+- **Task:**
+  1. Schema (`db-reactive/sql/announce_table.sql`, `gen_seed_en.py`,
+     `announce_data_en.sql` / `announce_reseed_en.sql`,
+     `build_announce_reactive_db.sh`, a migration under
+     `db-reactive/sql/migrations/`, mappers regenerated with
+     `mybatis-generator/generatorConfig.xml` + `reactify_mapper.py`):
+     `announce_country` (code char(2) PK, name, continent, region_id = its
+     row in `announce_region`, currency char(3), currency_decimals,
+     languages json, default_language, phone_prefix, active tinyint,
+     trade_enabled tinyint); `listing_source` (code varchar(16) PK,
+     country_code, domain, currency, language, item_url_pattern,
+     image_hosts json, enabled tinyint, sort_order); `country_code
+     char(2)` on `announce`, `crawled_listing` and `announce_user`, with
+     a key on (`country_code`, `status`) for the first two; `currency
+     char(3)` on `announce_goods_detail`. Backfill: announces from their
+     region root (DK when the region is null) with currency DKK, listings
+     from their source, members from their home region. Seed: every ISO
+     3166 country inactive but DK, SE and CM; the continent row Africa
+     next to Europe; Cameroon as country id 400 with its 10 regions (type
+     2) and their main towns (type 3; Douala, Yaoundé, Bafoussam,
+     Bamenda, Garoua, Maroua, ... from one cited list); XAF with 0
+     decimals; sources DBA (DK), TRADERA (SE). `reseed_en.sh` and the
+     migration touch the live database only when the user says so.
+  2. announce-management `goods`: `Money` gains the currency (ISO code,
+     decimals from a `Currencies` table of the JDK); `GoodsDetails`,
+     PostAnnounce / EditAnnounce, `AnnouncePosted` / `AnnounceEdited`
+     carry it (a null currency in an old event reads as
+     `announce.currency`); the application layer derives `countryCode`
+     from the location's region and defaults the currency from the
+     country, rule `currency-not-allowed` when the currency is not the
+     country's; the read model writes `country_code` and `currency`;
+     `AnnounceBrowsing` and `AnnounceApi.browse` gain `country`
+     (`@RequestParam(required = false)`); `AnnounceResponse` and
+     `AnnounceSummaryResponse` gain `countryCode` and `currency`;
+     `AnnouncePublishedV1` / `AnnounceEditedV1` gain `countryCode` and
+     take the currency from the event; minor units follow the currency's
+     decimals (XAF: 1 franc). Read-side `Countries` query and public
+     `GET /api/countries` (active ones: code, name, currency, languages,
+     phonePrefix, tradeEnabled) on a new `CountryController`.
+     `AnnounceDocument` and `ListingDocument` emit `country` (string,
+     Result + Facet + Filter, generated block of `gen_ocs_config.py`).
+  3. order: the order and the auction take the currency from the announce
+     event instead of `order.currency` (kept as the fallback); the
+     subscribers on `announce.v1` skip an announce whose country has
+     `trade_enabled` off (lookup through the snapshot the event carries,
+     no call to announce-management); `FeeSchedule` gets a fixed fee per
+     currency. Nothing else changes in order.
+  4. Customer edge (`gateway-api`): `web/CountryFilter` resolves the
+     country in the order of decision 3 (`announce.country.cookie`,
+     `announce.country.header` e.g. `CF-IPCountry`,
+     `announce.country.geoip-db` = path of a GeoLite2 country file, empty
+     = skipped, `announce.country.default` DK), strips a client
+     `X-Country` and forwards its own to the backends; `GET /api/site`
+     (public, edge-hosted) answers the resolved country, how it was
+     resolved, the active countries and the feature flags; `POST
+     /api/site/country` sets the cookie (one year, not httpOnly). Register
+     takes the country (default = resolved) and stores it on the member.
+     Route `/api/countries/**` next to `/api/regions/**`.
+  5. Crawler by country: the feed line gains `country` (schema stays
+     `crawled-item/2`, the field is optional and the importer fills it
+     from the source); spiders move to
+     `announce_crawler/spiders/<cc>/` with a `SOURCES` map (source ->
+     country, spiders, status spider) that `run.sh` reads: `./run.sh
+     [country ...]` and `./run.sh status [country ...]`, default every
+     active one; systemd units become templates
+     (`announce-crawler@<cc>.timer`, `announce-recheck@<cc>.timer`) so a
+     country crawls in its own early morning. Java side: `ListingSource`
+     becomes a record loaded from `listing_source` through a
+     `ListingSources` registry (id prefix, facet value, url and image
+     rules as today, read once and refreshed on a change through the
+     admin trigger); the import flow builds its file patterns from the
+     registry; `ListingQuality`, `ListingLivenessService`, the status
+     service and the inventory work per source as today, the inventory
+     also totals per country. Cameroon: survey the candidates first
+     (coinafrique.com, jiji, afribaba, locanto, expat-dakar's sister
+     sites; none is confirmed to exist for Cameroon, to allow crawling in
+     robots.txt or to expose stable item urls) and record the result in
+     `doc/crawled-listings.md`; then one source, vehicles only, list page
+     + status spider + offline fixtures, `listing_category_map` rows to
+     1005001 and French rows in `announce_attribute_synonym` ("Essence"
+     -> petrol, "Manuelle" -> manual, "Particulier" -> private). If no
+     site passes the survey, Cameroon ships with local announces only and
+     the block says so.
+  6. Customer SPA: `siteSlice` from `GET /api/site` loaded before the
+     first render; country picker in the header (name and flag, active
+     countries, "Everywhere in Africa/Europe" widens the scope); the
+     search scope default of `location-ranking` becomes the resolved
+     country's path for visitors and members alike (a member's home
+     country wins over the IP); home page sections read
+     `country=<resolved>`; the post wizard lists the regions of the
+     chosen country (default = resolved) and shows its currency;
+     `money.ts` formats by the item's currency and decimals, never by the
+     UI language; trade panels (`AuctionPanel`, buy flow, Orders, the
+     AUCTION sale type in the wizard) are hidden where `tradeEnabled` is
+     off and the detail page shows "Contact the seller" instead; language
+     `fr` added to all namespaces, default language from the country
+     (DK da, SE sv, CM fr) unless the user chose one; register asks for
+     the country and prefixes the mobile with `phonePrefix`.
+     `npm run i18n:check` covers four languages.
+  7. Admin edge and SPA: `GET/PUT /api/admin/countries/{code}` (activate,
+     trade switch; `ROLE_SUPER`) and `GET/PUT /api/admin/listing-sources`
+     (enable, patterns; `admin:listing:manage`) as edge-hosted controllers
+     over the mappers; a Countries screen and a Sources tab on the
+     crawled-listings screen; country filter on the announces, listings
+     and members lists; `fr` is NOT added to the admin SPA.
+  8. Docs: `doc/country-scope.md` (the model, the resolution order, how to
+     open a country: seed regions, activate, source row, spiders,
+     synonyms, language, timers; the Cameroon survey);
+     `doc/crawled-listings.md` §3 / §11, `doc/frontend-edges.md` §3, §5
+     and a §7 checklist entry; `doc/order-context.md` (currency from the
+     event, trade per country). Session report PDF.
+- **Out of scope:** currency conversion and cross-border trade, payment
+  and shipping providers for Cameroon (mobile money), translating announce
+  content, per-country category trees, per-country domains or SEO,
+  countries beyond the three, an IP database bundled in the repo (the
+  GeoLite2 file needs the operator's own licence), VAT and legal pages
+  per country.
+- **Acceptance:** `mvn -pl db-reactive test`, `mvn -pl
+  announce-management-api,announce-management -P '!webapp' test`,
+  `mvn -pl order-api,order -P '!webapp' test`, `mvn -pl gateway-api -P
+  '!webapp' test` and `mvn -pl gateway-admin -P '!webapp' test` pass;
+  `pytest` in `crawler/` passes offline. Tests: an announce posted in
+  Douala gets country CM and currency XAF, and `AnnouncePublishedV1`
+  carries 250000 minor units for 250 000 XAF; the same post with DKK is
+  rejected `currency-not-allowed`; an event stored before this block
+  replays with DKK; `browse?country=SE` returns only Swedish announces;
+  the order module opens no auction for a CM announce and takes SEK from
+  a Swedish one; the edge resolves cookie over profile over header over
+  `Accept-Language` over default, drops a client `X-Country`, and falls
+  back to the default for an inactive country; a source added as a row
+  imports a `<code>_<stamp>.jsonl` file without a code change and a
+  disabled source is ignored; the inventory totals per country. `npm
+  test` and `npm run i18n:check` in both SPAs: the picker changes the
+  scope chip and the home sections, a visitor resolved to Cameroon sees
+  French, XAF without decimals and no trade panels, the wizard offers
+  the regions of Cameroon. Manual on the stack with the header set by
+  hand (`X-Forwarded` proxy header simulated with a browser extension or
+  curl): Denmark shows the dba cars first, Sweden the tradera cars,
+  Cameroon its local announces (and its crawled source when the survey
+  kept one); switching the picker to "Everywhere in Europe" shows both;
+  recorded in `doc/frontend-edges.md` §7.

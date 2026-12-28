@@ -118,9 +118,12 @@ class CrawledListingMapperTest {
         String id = PREFIX + "live-" + System.nanoTime();
         StepVerifier.create(listings.upsert(listing(id, "e".repeat(64)))).expectNext(1).verifyComplete();
 
-        // never checked -> selected first
-        StepVerifier.create(listings.selectForLivenessCheck(1000).map(CrawledListing::getId).filter(x -> x.equals(id)))
-                .expectNext(id).verifyComplete();
+        // never checked -> selected before every checked row. The table is shared with the live data, which may hold
+        // thousands of never-checked rows sorting before this id, so read up to the row instead of a fixed page.
+        List<CrawledListing> upToRow = listings.selectForLivenessCheck(Integer.MAX_VALUE)
+                .takeUntil(l -> l.getId().equals(id)).collectList().block();
+        assertEquals(id, upToRow.get(upToRow.size() - 1).getId());
+        assertTrue(upToRow.stream().allMatch(l -> l.getUrlCheckedAt() == null), "only never-checked rows come before it");
 
         StepVerifier.create(listings.updateLiveness(id, NOW, true, false)).expectNext(1).verifyComplete();
         StepVerifier.create(listings.updateQuality(id, "WEAK", "[\"image_dead\"]", NOW)).expectNext(1).verifyComplete();

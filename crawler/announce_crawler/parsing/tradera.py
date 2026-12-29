@@ -25,6 +25,14 @@ ESCAPED = {
 }
 
 
+def is_challenge(response):
+    """True when the site answered its bot challenge instead of the page (seen from 2026-11-20: a 200 with a 3 kB
+    "Client Challenge" document that needs JavaScript). There is nothing to parse on it and nothing it proves: the
+    spiders stop on it, they do not work around it."""
+    title = clean(response.xpath('//title/text()').get())
+    return title == "Client Challenge" or b"/_fs-ch-" in response.body[:4096]
+
+
 def list_url(page=1, category=CATEGORY):
     return f"{BASE}/category/{category}?paging={page}"
 
@@ -134,7 +142,9 @@ def product_offer(response):
 def parse_status(response, now=None, requested_url=None):
     """The status line of one item page: REMOVED when the final url is not an item page (the site redirects an unknown
     id to its category) or on 404/410, ENDED on "Avslutad" / OutOfStock for an auction, SOLD on OutOfStock without it,
-    else AVAILABLE; price from the JSON-LD offer, auction end from the ending-time text."""
+    AVAILABLE only on proof (a JSON-LD offer or the ending-time text); a page with neither (the bot challenge, a
+    markup change) gets no status and the pipeline drops the line. Price from the JSON-LD offer, auction end from
+    the ending-time text."""
     url = requested_url or response.url
     m = ITEM_URL.match(url) or ITEM_URL.match(response.url)
     line = new_status(SOURCE, externalId=m.group(2) if m else None, url=url.split("?", 1)[0], currency="SEK")
@@ -149,10 +159,12 @@ def parse_status(response, now=None, requested_url=None):
         line["endsAt"] = iso(short_date(ending.split(None, 1)[-1], now))
     elif "outofstock" in availability.lower():
         line["status"] = "SOLD"
-    else:
+    elif availability or ending:
         line["status"] = "AVAILABLE"
         if ending:
             line["endsAt"] = iso(short_date(ending, now, future=True))
+    else:
+        return line                # no verdict: neither an offer nor an ending time on the page
     line["price"] = price
     if currency:
         line["currency"] = currency

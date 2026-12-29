@@ -4,6 +4,7 @@ Arguments: -a max_pages=5, -a max_items=0 (unlimited), -a detail=0|1 (visit each
 end time; slower), -a start_page=1, -a category=1001.
 """
 import scrapy
+from scrapy.exceptions import CloseSpider
 
 from announce_crawler.parsing import tradera
 
@@ -29,6 +30,9 @@ class TraderaCarsSpider(scrapy.Spider):
                              cb_kwargs={"page": self.start_page})
 
     def parse_list(self, response, page):
+        if tradera.is_challenge(response):
+            self.logger.error("tradera answered its bot challenge on %s: the site refuses this crawler, stopping", response.url)
+            raise CloseSpider("blocked")
         items = tradera.parse_list(response)
         self.logger.info("tradera page %s: %s cards", page, len(items))
         if not items:

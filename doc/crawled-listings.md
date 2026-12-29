@@ -476,7 +476,17 @@ What the spiders do:
 - Output: `<prefix>_<stamp>.jsonl.part` in the importer directory while the spider runs (prefix `dba`, `tradera`,
   `dba_status`, `tradera_status`), renamed to `.jsonl` by `run.sh` once it exits, so the polling flow (regex
   `^(dba|tradera)_(status_)?\d{12}\.jsonl$`) never imports a half-written file. A bare `scrapy crawl` leaves the
-  `.part` file; rename it yourself.
+  `.part` file; rename it yourself. `run.sh` passes its stamp to the spiders (`ANNOUNCE_FEED_STAMP`) and renames
+  only the file of the spider that just exited: until 2026-12-29 it renamed every `*.jsonl.part` in the directory,
+  so a crawl that finished while a recheck was running published the recheck's half-written feed. A spider that
+  fails or writes no feed is reported on stderr and `run.sh` exits 3 after the other spiders have run (the systemd
+  unit then shows as failed; the feeds that were written are still published).
+- tradera.com bot challenge (found 2026-12-29, in effect since about 2026-11-20): list and item pages answer 200
+  with a 3 kB "Client Challenge" document that needs JavaScript. `tradera.is_challenge` recognises it; both tradera
+  spiders log an error and stop (`CloseSpider("blocked")`), and `parse_status` gives AVAILABLE only on proof (a
+  JSON-LD offer or the ending-time text). Before that the list spider logged "0 cards" and the status spider
+  reported every url AVAILABLE. The crawler does not work around the challenge; tradera listings need another
+  source (the site's own API, or the operator's permission) before they can be refreshed.
 - Caps: `-a max_pages` (default 5), `-a max_items` (default 0 = unlimited), `-a start_page`; no hard-coded item count
   any more.
 - Tests (`tests/`): `scrapy.http.HtmlResponse` over trimmed copies of the live pages of 2026-10-17

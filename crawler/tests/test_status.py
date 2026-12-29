@@ -97,3 +97,27 @@ def test_status_spider_callbacks_and_pipeline():
     out = list(tr.parse_item(status_response("tradera_item_ended.html", "https://www.tradera.com/item/1001/756303242/x"),
                              requested_url="https://www.tradera.com/item/1001/756303242/x"))
     assert out[0]["status"] == "ENDED"
+
+
+def test_tradera_bot_challenge_is_no_verdict_and_stops_the_status_spider():
+    """A challenge page proves nothing about the ad: never AVAILABLE, the pipeline drops the line, the spider stops."""
+    import pytest
+    from scrapy.exceptions import CloseSpider, DropItem
+    url = "https://www.tradera.com/item/1001/757884256/kia-sorento"
+    challenge = status_response("tradera_challenge.html", url)
+    assert not tradera.is_challenge(status_response("tradera_item_available.html", url))
+    line = tradera.parse_status(challenge, NOW)
+    assert line["status"] is None
+    spider = TraderaStatusSpider(urls="/nonexistent")
+    with pytest.raises(DropItem):
+        StatusItemPipeline().process_item(line, spider)
+    with pytest.raises(CloseSpider) as closed:
+        list(spider.parse_item(challenge, requested_url=url))
+    assert closed.value.reason == "blocked"
+
+
+def test_feed_stamp_comes_from_run_sh_when_given(monkeypatch):
+    from announce_crawler.feeds import uri_params
+    monkeypatch.setenv("ANNOUNCE_FEED_STAMP", "202612290101")
+    assert uri_params({}, TraderaStatusSpider(urls="/nonexistent")) == {"prefix": "tradera_status", "stamp": "202612290101"}
+    assert uri_params({}, DbaStatusSpider(urls="/nonexistent"))["prefix"] == "dba_status"

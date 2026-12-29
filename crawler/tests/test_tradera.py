@@ -75,3 +75,15 @@ def test_card_attributes_survive_the_2026_10_25_class_rename(now):
     assert item["brief"] == "2024 · 954 mil · Diesel"
     assert item["attributes"] == {"item_type": "ContactOnly", "model_year": "2024", "km": 9540, "fuel": "Diesel"}
     assert item["price"] == 288700
+
+
+def test_bot_challenge_page_stops_the_list_spider():
+    """The page tradera serves to this crawler since 2026-11: no cards, and not an empty category either."""
+    import pytest
+    from scrapy.exceptions import CloseSpider
+    challenge = response("tradera_challenge.html", tradera.list_url(1))
+    assert tradera.is_challenge(challenge)
+    assert not tradera.is_challenge(response("tradera_list.html", tradera.list_url(1)))
+    with pytest.raises(CloseSpider) as closed:
+        list(TraderaCarsSpider().parse_list(challenge, page=1))
+    assert closed.value.reason == "blocked"
